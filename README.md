@@ -9,6 +9,7 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 - **커널 보안 패치**: 이 빌드는 **Linux 6.12.118**이며 CVE-2026-98432와 CVE-2026-99288(NoisyTCP) 수정을 빌드 시 소스 수준에서 검증합니다.
 - **재현 가능성**: OpenWrt 25.12 브랜치(`openwrt-25.12`)의 커밋과 4개 피드, AWG 소스를 커밋 해시로 고정(`config/sources.json`)합니다. 같은 레시피 → 같은 이미지.
 - **AmneziaWG 선택 제공**: 공식 저장소에 없는 AWG 커널 모듈/도구를 이 커널과 일치하는 버전으로 빌드해 **선택 패키지**로 동봉합니다. 기본 이미지에는 설치하지 않습니다.
+- **SSH**: 기본 SSH는 Dropbear입니다. `openssh-sftp-server`는 펌웨어에 포함합니다. `openssh-server`와 `openssh-server-pam`은 포함하지 않으며, 빌드 검증이 이 패키지를 거부합니다.
 - **불필요한 서비스 제외**: `microsocks`와 `luci-proto-amneziawg`는 빌드 설정에서 명시적으로 제외합니다.
 - **자격증명 비 embed**: 이미지에 SSH 키·비밀번호 해시·개인키가 없음을 빌드 시 검사합니다.
 
