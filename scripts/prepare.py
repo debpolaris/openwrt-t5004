@@ -41,9 +41,15 @@ def main():
     (work / 'version').write_text(f"custom-{lock['openwrt']['commit'][:12]}\n")
     epoch = subprocess.check_output(['git', '-C', str(work), 'show', '-s', '--format=%ct', 'HEAD'], text=True)
     (work / 'version.date').write_text(epoch)
-    kernel = (work / 'target/linux/generic/kernel-6.12').read_text()
-    if 'LINUX_VERSION-6.12 = .118' not in kernel:
-        raise ValueError('Expected the verified Linux 6.12.118 source baseline')
+    kernel_version = lock['openwrt']['kernel']
+    if not re.fullmatch(r'\d+\.\d+\.\d+', kernel_version):
+        raise ValueError('openwrt.kernel in config/sources.json must be a dotted version')
+    series, patch = kernel_version.rsplit('.', 1)
+    kernel_file = work / f'target/linux/generic/kernel-{series}'
+    kernel = kernel_file.read_text()
+    needle = f'LINUX_VERSION-{series} = .{patch}'
+    if needle not in kernel:
+        raise ValueError(f'Pinned source is not Linux {kernel_version}; expected {needle} in {kernel_file.name}')
     feed_lines = [f"src-git {name} {source['url']}^{source['commit']}" for name, source in lock['feeds'].items()]
     (work / 'feeds.conf').write_text('\n'.join(feed_lines) + '\n')
     recipes = work.parent / 'awg-recipes'

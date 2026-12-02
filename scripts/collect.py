@@ -6,7 +6,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from verify import verify_config, verify_kernel, verify_manifest, verify_metadata, verify_shadow, verify_sysupgrade
+from verify import expected_kernel, verify_config, verify_kernel, verify_manifest, verify_metadata, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -131,7 +131,8 @@ def main():
         shutil.copy2(path, dist / path.name)
     shutil.copy2(ROOT / 'config/sources.json', dist / 'sources.json')
     shutil.copy2(work / '.config', dist / 'build.config')
-    for pattern in ['linux-6.12.118.tar.*', 'kmod-amneziawg-*.tar.*', 'amneziawg-tools-*.tar.*']:
+    kernel_version = expected_kernel()
+    for pattern in [f'linux-{kernel_version}.tar.*', 'kmod-amneziawg-*.tar.*', 'amneziawg-tools-*.tar.*']:
         if not list((work / 'dl').glob(pattern)):
             raise ValueError(f'Corresponding source archive is missing: {pattern}')
     archive(dist / 'matching-packages.tar.zst', work / 'bin', ['packages', 'targets/ramips/mt7621/packages'])
@@ -144,7 +145,7 @@ def main():
     report = {
         'device': 'iptime,t5004',
         'target': 'ramips/mt7621',
-        'kernel': '6.12.118',
+        'kernel': kernel_version,
         'kernel_package_version': versions['kernel'],
         'kernel_cve_2026_98432_fix_verified': True,
         'kernel_cve_2026_99288_fix_verified': True,
@@ -170,7 +171,7 @@ def main():
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary, 'a') as stream:
-            stream.write('## T5004 build verified\n\nLinux 6.12.118; Dropbear with OpenSSH SFTP server; WireGuard installed; AWG optional packages only.\n\nDevice boot and live networking have not been tested. Do not flash unrelated hardware.\n')
+            stream.write(f'## T5004 build verified\n\nLinux {kernel_version}; Dropbear with OpenSSH SFTP server; WireGuard installed; AWG optional packages only.\n\nDevice boot and live networking have not been tested. Do not flash unrelated hardware.\n')
     print(json.dumps(report, indent=2))
 
 

@@ -2,7 +2,7 @@
 
 ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입니다. 이 저장소에는 **빌드 레시피만** 들어 있고, 완성된 이미지는 [Releases](https://github.com/debpolaris/openwrt-t5004/releases)에 있습니다.
 
-**받는 사람용 요약**: Releases에서 `*-squashfs-sysupgrade.bin`과 `SHA256SUMS`를 같은 폴더에 내려받아 `sha256sum -c --ignore-missing SHA256SUMS`로 확인한 뒤, **현장에서 LAN으로 접속해** `sysupgrade -n`으로 설치하십시오. `SHA256SUMS`는 Release에 평면으로 올라간 자산 파일명을 기준으로 하며, 내려받은 파일만 검증합니다. 원격 플래시는 지원하지 않는 시나리오입니다(아래 이유). 설치 후 기본 구성은 `clean_after` 스크립트 묶음을 사용합니다.
+**받는 사람용 요약**: Releases에서 `*-squashfs-sysupgrade.bin`과 `SHA256SUMS`를 같은 폴더에 내려받아 `sha256sum -c --ignore-missing SHA256SUMS`로 확인한 뒤, **현장에서 LAN으로 접속해** `sysupgrade -n`으로 설치하십시오. `SHA256SUMS`는 Release에 평면으로 올라간 자산 파일명을 기준으로 하며, 내려받은 파일만 검증합니다. 원격 플래시는 지원하지 않는 시나리오입니다(아래 이유). 설치 후 구성은 이 저장소 밖에서 합니다.
 
 ## 왜 공식 OpenWrt 대신 커스텀 빌드인가
 
@@ -35,23 +35,12 @@ sysupgrade -n /tmp/openwrt-ramips-mt7621-iptime_t5004-squashfs-sysupgrade.bin
 - `*-initramfs-kernel.bin`은 플래시 없이 RAM으로 부팅해 테스트/복구할 때 씁니다.
 - 커널 멤버는 3,438,491 bytes(약 3.28 MiB)로 T5004의 4 MiB 커널 파티션 이내임을 확인했습니다.
 
-## 설치 후 기본 구성 (`clean_after`)
+## 설치 후 구성
 
-별도로 관리하는 `clean_after` 스크립트 묶음으로 초기 구성합니다.
+구성 스크립트와 자격증명은 이 저장소에 없습니다. 이미지에는 SSH 키가 없으므로 첫 로그인은 현장 LAN에서 합니다.
 
-1. `01-t5004-clean-init-base.sh` — 패키지, dropbear, DDNS, banIP, watchcat, 네트워크/방화벽
-2. `02-t5004-wireguard-keygen.sh` — 라우터/클라이언트 키 생성
-3. `03-t5004-wireguard-setup.sh` — WireGuard 터널과 전달 규칙
-4. 재부팅 1회
-5. `04-t5004-post-reboot-check.sh` — 읽기 전용 검증
-
-목표 정책: **WAN SSH는 공개키 전용(root 허용), 내부(LAN·WireGuard)는 비밀번호+공개키**. dropbear는 섹션 단위로 인증이 갈리므로 `internal`/`wan` 두 섹션으로 구성합니다. WireGuard는 기본 구성 후 별도로 구성하며, 클라이언트는 **클라우드 서버용**과 **일반 사용자용**으로 키·주소를 분리해 관리할 예정입니다.
-
-### 이 펌웨어와 스크립트 사이의 주의점
-
-- **kmod ABI**: 이 이미지의 커널은 6.12.118이고 공식 25.12.4 저장소의 kmod는 다른 ABI입니다. kmod 계열은 공식 저장소에서 설치하지 말고 릴리스의 `matching-packages.tar.zst`와 공개키 파일 `openwrt-25.12.pem`, `public-key.pem`을 사용하십시오. WireGuard kmod는 이미지에 이미 있으므로 스크립트의 중복 설치 줄은 검토 대상입니다.
+- **kmod ABI**: 이 이미지의 커널은 `config/sources.json`의 `openwrt.kernel`이고 공식 저장소의 kmod는 다른 ABI입니다. kmod 계열은 공식 저장소에서 설치하지 말고 릴리스의 `matching-packages.tar.zst`와 공개키 파일 `openwrt-25.12.pem`, `public-key.pem`을 사용하십시오.
 - **owut / attended sysupgrade**: 공식 ASU 서버는 이 커널 패치를 모르는 이미지를 만듭니다. 업그레이드는 이 저장소 CI로 재빌드하십시오.
-- 스크립트와 이 펌웨어의 호환성 검토는 별도로 진행 중입니다. 검토 결과에 따라 스크립트가 수정될 수 있습니다.
 
 ## 선택: AmneziaWG 설치
 
@@ -79,6 +68,16 @@ CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인�
 - 기존 설정·패키지 누락 없음, 이미지에 자격증명/개인키 없음, 선택 패키지 설치 시뮬레이션 통과
 
 확인하지 않은 것: 실기기 부팅, 무선/유선 네트워크 동작, WireGuard 실터널, 장기 안정성.
+
+## 커널 보안 업데이트
+
+로컬 빌드는 사용하지 않습니다. 빌드와 릴리스는 GitHub Actions만 사용합니다.
+
+1. `config/sources.json`의 `openwrt.commit`을 보안 패치가 들어 있는 `openwrt-25.12` 커밋으로 바꿉니다.
+2. 같은 파일의 `openwrt.kernel`을 그 커널 버전으로 바꿉니다. `scripts/prepare.py`, `scripts/verify.py`, `scripts/collect.py`는 이 값을 읽어 소스와 컴파일 결과가 일치하는지 확인합니다.
+3. Actions에서 `Build T5004 firmware`를 `workflow_dispatch`로 실행합니다. 성공하면 prerelease가 만들어집니다.
+
+CVE 수정 여부를 보는 소스 패턴은 `scripts/verify.py`에 있습니다. 새 커널에서 그 패턴이 바뀌면 검사도 같이 고칩니다.
 
 ## 빌드 재현
 

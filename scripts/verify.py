@@ -1,7 +1,18 @@
+import json
 import re
 import sys
 import tarfile
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def expected_kernel():
+    lock = json.loads((ROOT / 'config' / 'sources.json').read_text())
+    kernel = lock['openwrt']['kernel']
+    if not re.fullmatch(r'\d+\.\d+\.\d+', kernel):
+        raise ValueError('openwrt.kernel in config/sources.json must be a dotted version')
+    return kernel
 
 REQUIRED_CONFIG = {
     'CONFIG_TARGET_ramips': 'y',
@@ -81,9 +92,10 @@ def verify_sysupgrade(path):
 
 
 def verify_kernel(work):
-    candidates = list(work.glob('build_dir/target-*/linux-ramips_mt7621/linux-6.12.118'))
+    kernel_version = expected_kernel()
+    candidates = list(work.glob(f'build_dir/target-*/linux-ramips_mt7621/linux-{kernel_version}'))
     if len(candidates) != 1:
-        raise ValueError('Expected exactly one prepared Linux 6.12.118 tree')
+        raise ValueError(f'Expected exactly one prepared Linux {kernel_version} tree')
     kernel = candidates[0]
     for filename, expression in [
         ('net/ipv4/af_inet.c', 'kfree_rcu(rcu_dereference_protected(inet->inet_opt, 1), rcu);'),
@@ -116,8 +128,8 @@ def verify_kernel(work):
             if expression not in source:
                 raise ValueError(f'CVE-2026-99288 correction missing from {filename}')
     release = (kernel / 'include/generated/utsrelease.h').read_text()
-    if not re.search(r'^#define UTS_RELEASE "6\.12\.118"$', release, re.MULTILINE):
-        raise ValueError('Compiled kernel release is not 6.12.118')
+    if not re.search(rf'^#define UTS_RELEASE "{re.escape(kernel_version)}"$', release, re.MULTILINE):
+        raise ValueError(f'Compiled kernel release is not {kernel_version}')
     return kernel
 
 
