@@ -7,6 +7,7 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 ## 왜 공식 OpenWrt 대신 커스텀 빌드인가
 
 - **커널 보안 패치**: 이 빌드는 **Linux 6.12.118**이며 CVE-2026-98432와 CVE-2026-99288(NoisyTCP) 수정을 빌드 시 소스 수준에서 검증합니다.
+- **DNS/SSH 보안 패치**: dnsmasq를 `2.93-r4`로 올려 CVE-2026-93006/93007/93008/93009/93011 및 CNVD-C-2026-590208 수정을 포함하고, Dropbear를 `2026.94-r1`로 올려 2026.92/93 보안 수정을 포함합니다.
 - **재현 가능성**: OpenWrt 25.12 브랜치(`openwrt-25.12`)의 커밋과 4개 피드, AWG 소스를 커밋 해시로 고정(`config/sources.json`)합니다. 같은 레시피 → 같은 이미지.
 - **AmneziaWG 선택 제공**: 공식 저장소에 없는 AWG 커널 모듈/도구를 이 커널과 일치하는 버전으로 빌드해 **선택 패키지**로 동봉합니다. 기본 이미지에는 설치하지 않습니다.
 - **SSH**: 기본 SSH는 Dropbear입니다. `openssh-sftp-server`는 펌웨어에 포함합니다. `openssh-server`와 `openssh-server-pam`은 포함하지 않으며, 빌드 검증이 이 패키지를 거부합니다.
@@ -16,13 +17,13 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 
 ## 현재 릴리스
 
-[`v25.12-k6.12.118-081ea0bddbf0-5a443a406ad3`](https://github.com/debpolaris/openwrt-t5004/releases/tag/v25.12-k6.12.118-081ea0bddbf0-5a443a406ad3) (prerelease)
+[`v25.12-k6.12.118-1ae48a30b49e-e744153ea27f`](https://github.com/debpolaris/openwrt-t5004/releases/tag/v25.12-k6.12.118-1ae48a30b49e-e744153ea27f) (prerelease)
 
-- OpenWrt 25.12-SNAPSHOT, revision `custom-081ea0bddbf0`, target `ramips/mt7621`, device `iptime,t5004`
-- Linux 6.12.118, Dropbear + `openssh-sftp-server`, WireGuard 포함, AWG 선택 모듈, 패키지 130개
-- 기존 137개 패키지/kmod 설정과 129개 설치 패키지는 모두 유지했고, 추가는 `openssh-sftp-server` 1개뿐입니다.
+- OpenWrt 25.12-SNAPSHOT, revision `custom-1ae48a30b49e`, target `ramips/mt7621`, device `iptime,t5004`
+- Linux 6.12.118, dnsmasq 2.93-r4, Dropbear 2026.94-r1 + `openssh-sftp-server`, WireGuard 포함, AWG 선택 모듈, 패키지 130개
+- dnsmasq CVE-2026-93006/93007/93008/93009/93011·CNVD-C-2026-590208 수정과 Dropbear 2026.92/93 보안 수정을 포함합니다.
 - **실기기 부팅·네트워크 테스트는 하지 않았습니다.** prerelease로 표시하는 이유입니다.
-- 이전 `c1a8a83d51a2` 릴리스는 Release 평면 자산명과 맞지 않는 체크섬 경로를 포함해 이 태그로 대체했습니다.
+- 이전 `v25.12-k6.12.118-081ea0bddbf0-5a443a406ad3` 릴리스는 dnsmasq/Dropbear 보안 패치가 없어 이 태그로 대체했습니다.
 - 알려진 제한: VLAN-aware bridge STP 사용 전 [OpenWrt issue 25457](https://github.com/openwrt/openwrt/issues/25457) 검토.
 
 ## 설치
@@ -35,7 +36,7 @@ sysupgrade -n /tmp/openwrt-ramips-mt7621-iptime_t5004-squashfs-sysupgrade.bin
 - **원격 플래시 금지 사유**: 이미지에는 openssh-server가 없고 기본 dropbear는 자격증명이 없습니다. 접속이 끊기면 원격으로 복구할 수단이 없습니다. T5004에는 원격 콘솔이 없습니다.
 - 설정 유지 업그레이드를 하더라도 `/root/.ssh/authorized_keys`와 `/root`의 스크립트는 기본 보존 대상이 아닙니다. `/etc/sysupgrade.conf`에 보존 목록을 명시하십시오.
 - `*-initramfs-kernel.bin`은 플래시 없이 RAM으로 부팅해 테스트/복구할 때 씁니다.
-- 커널 멤버는 3,438,491 bytes(약 3.28 MiB)로 T5004의 4 MiB 커널 파티션 이내임을 확인했습니다.
+- 커널 멤버는 3,438,422 bytes(약 3.28 MiB)로 T5004의 4 MiB 커널 파티션 이내임을 확인했습니다.
 
 ## 설치 후 구성
 
@@ -63,6 +64,7 @@ apk add --keys-dir /tmp/awg-keys \
 CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인한 것:
 
 - `SHA256SUMS` 19개 항목 일치, `profiles.json` 해시와 실제 이미지 일치
+- 매니페스트의 `dnsmasq 2.93-r4`, `Dropbear 2026.94-r1` 버전 일치
 - sysupgrade `CONTROL`/uImage/SquashFS 구조, 커널 파티션 크기 적합
 - 메타데이터 `compat_version 1.1`, 지원 기기 `iptime,t5004`
 - 매니페스트에 Dropbear·`openssh-sftp-server`·WireGuard·`uboot-envtools` 존재, OpenSSH 서버·AWG·microsocks 부재
@@ -81,12 +83,17 @@ CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인�
 
 CVE 수정 여부를 보는 소스 패턴은 `scripts/verify.py`에 있습니다. 새 커널에서 그 패턴이 바뀌면 검사도 같이 고칩니다.
 
+## dnsmasq / Dropbear 보안 업데이트
+
+`config/sources.json`의 `openwrt.commit`에 dnsmasq 보안 수정이 포함된 커밋을 고정하고, `config/dropbear/` 오버레이의 `Makefile`, `Config.in`, `patches/`를 새 Dropbear 릴리스에 맞춰 갱신합니다. `scripts/verify.py`는 빌드된 매니페스트에서 `dnsmasq 2.93-r4`와 `dropbear 2026.94-r1`을 확인합니다.
+
 ## 빌드 재현
 
 GitHub Actions 워크플로 `Build T5004 firmware`를 `workflow_dispatch`로 실행합니다. hosted runner에서 핀된 소스를 받아 빌드하고, 검증 후 `dist/`를 아티팩트로 올립니다(90일 보존). 성공하면 `v25.12-k<kernel>-<openwrt-commit12>-<recipe-commit12>` 태그의 **prerelease**를 자동 생성하고 펌웨어·선택 패키지·검증 파일·대응 소스를 Release 자산으로 업로드합니다.
 
 ```
 config/sources.json   # 핀된 커밋/버전
+config/dropbear/      # Dropbear 패키지 오버레이
 config/t5004.config   # 빌드 설정(대상 기기, WireGuard, AWG=m, 제외 목록)
 scripts/prepare.py    # 소스 준비
 scripts/build.sh      # 빌드
