@@ -1,7 +1,7 @@
 {
   "openwrt": {
     "url": "https://github.com/openwrt/openwrt.git",
-    "commit": "081ea0bddbf0ad97f4e587f82eb2b67b1aa44718",
+    "commit": "1ae48a30b49e7bce0b4df7b0b3982ab5b2adbe11",
     "kernel": "6.12.118"
   },
   "feeds": {

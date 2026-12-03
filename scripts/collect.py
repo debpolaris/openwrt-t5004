@@ -6,7 +6,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from verify import expected_kernel, verify_config, verify_kernel, verify_manifest, verify_metadata, verify_shadow, verify_sysupgrade
+from verify import expected_kernel, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,6 +74,7 @@ def main():
     if len(manifests) != 1:
         raise ValueError('Expected a single-device firmware manifest')
     packages = verify_manifest(manifests[0].read_text())
+    versions = verify_manifest_versions(manifests[0].read_text())
     for package in ['kmod-amneziawg', 'amneziawg-tools']:
         matches = [path for path in (work / 'bin').rglob(f'{package}-*.apk') if path.is_file()]
         unique = {sha256(path): path for path in matches}
@@ -124,7 +125,6 @@ def main():
                 '--repositories-file', '/dev/null', '--no-network', '--no-scripts', '--simulate']
     for repository in repositories:
         apk_args.extend(['--repository', repository.as_uri()])
-    versions = dict(line.split(' - ', 1) for line in manifests[0].read_text().splitlines() if ' - ' in line)
     install_check = subprocess.check_output([*apk_args, 'add', f"kernel={versions['kernel']}", 'amneziawg-tools'], text=True)
     (dist / 'optional-install-check.txt').write_text(install_check)
     for path in manifests + [target / name for name in ['profiles.json', 'config.buildinfo', 'feeds.buildinfo', 'version.buildinfo']]:
@@ -149,6 +149,8 @@ def main():
         'kernel_package_version': versions['kernel'],
         'kernel_cve_2026_98432_fix_verified': True,
         'kernel_cve_2026_99288_fix_verified': True,
+        'dnsmasq_version': versions['dnsmasq'],
+        'dropbear_version': versions['dropbear'],
         'dropbear_installed': True,
         'openssh_sftp_server_installed': True,
         'openssh_server_installed': False,

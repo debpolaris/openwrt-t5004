@@ -25,6 +25,19 @@ def checkout(source, destination):
         raise ValueError('Fetched source does not match the locked commit')
 
 
+def apply_dropbear_overlay(work):
+    overlay = ROOT / 'config' / 'dropbear'
+    destination = work / 'package/network/services/dropbear'
+    if not (overlay / 'Makefile').is_file() or not destination.is_dir():
+        raise FileNotFoundError('Dropbear overlay or upstream package directory is missing')
+    shutil.copy2(overlay / 'Makefile', destination / 'Makefile')
+    shutil.copy2(overlay / 'Config.in', destination / 'Config.in')
+    patches = destination / 'patches'
+    if patches.exists():
+        shutil.rmtree(patches)
+    shutil.copytree(overlay / 'patches', patches)
+
+
 def replace_assignment(text, name, value):
     text, count = re.subn(rf'^{re.escape(name)}\s*:?=.*$', f'{name}:={value}', text, flags=re.MULTILINE)
     if count != 1:
@@ -50,6 +63,7 @@ def main():
     needle = f'LINUX_VERSION-{series} = .{patch}'
     if needle not in kernel:
         raise ValueError(f'Pinned source is not Linux {kernel_version}; expected {needle} in {kernel_file.name}')
+    apply_dropbear_overlay(work)
     feed_lines = [f"src-git {name} {source['url']}^{source['commit']}" for name, source in lock['feeds'].items()]
     (work / 'feeds.conf').write_text('\n'.join(feed_lines) + '\n')
     recipes = work.parent / 'awg-recipes'

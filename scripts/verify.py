@@ -14,6 +14,11 @@ def expected_kernel():
         raise ValueError('openwrt.kernel in config/sources.json must be a dotted version')
     return kernel
 
+REQUIRED_MANIFEST_VERSIONS = {
+    'dnsmasq': '2.93-r4',
+    'dropbear': '2026.94-r1',
+}
+
 REQUIRED_CONFIG = {
     'CONFIG_TARGET_ramips': 'y',
     'CONFIG_TARGET_ramips_mt7621': 'y',
@@ -55,6 +60,19 @@ def verify_manifest(text):
     if packages & {'kmod-amneziawg', 'amneziawg-tools', 'microsocks'}:
         raise ValueError('Optional or excluded packages were installed into the firmware')
     return packages
+
+
+def verify_manifest_versions(text):
+    versions = {}
+    for line in text.splitlines():
+        if ' - ' in line:
+            name, version = line.split(' - ', 1)
+            versions[name] = version
+    for package, expected in REQUIRED_MANIFEST_VERSIONS.items():
+        actual = versions.get(package)
+        if actual != expected:
+            raise ValueError(f'{package} must be {expected}, got {actual}')
+    return versions
 
 
 def verify_shadow(text):

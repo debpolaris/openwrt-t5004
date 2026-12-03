@@ -108,6 +108,7 @@ jobs:
               '- Target `ramips/mt7621`, device `iptime,t5004`',
               f"- Linux **{verification['kernel']}**; CVE-2026-98432 and CVE-2026-99288 source corrections verified",
               '- Dropbear SSH with `openssh-sftp-server`; OpenSSH server is not installed',
+              f"- Security updates: dnsmasq {verification['dnsmasq_version']}, Dropbear {verification['dropbear_version']}",
               '- WireGuard installed; AmneziaWG provided only as optional packages',
               f"- {verification['installed_package_count']} installed packages; optional package install simulation passed",
               f'- Kernel member {kernel_size:,} bytes (T5004 limit: 4 MiB)',

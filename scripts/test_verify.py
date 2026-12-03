@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 from collect import flatten_checksums
-from prepare import replace_assignment
-from verify import verify_config, verify_kernel, verify_manifest, verify_metadata, verify_shadow, verify_sysupgrade
+from prepare import apply_dropbear_overlay, replace_assignment
+from verify import verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,6 +46,19 @@ class BuildValidationTests(unittest.TestCase):
     def test_valid_manifest(self):
         verify_manifest('dropbear - 1\nopenssh-sftp-server - 1\nkmod-wireguard - 1\nwireguard-tools - 1\nuboot-envtools - 1\nbase-files - 1\n')
 
+    def test_required_manifest_versions(self):
+        versions = verify_manifest_versions('dnsmasq - 2.93-r4\ndropbear - 2026.94-r1\nkernel - 6.12.118\n')
+        self.assertEqual(versions['dnsmasq'], '2.93-r4')
+        self.assertEqual(versions['dropbear'], '2026.94-r1')
+
+    def test_stale_security_versions_are_rejected(self):
+        for manifest in [
+            'dnsmasq - 2.93-r2\ndropbear - 2026.94-r1\n',
+            'dnsmasq - 2.93-r4\ndropbear - 2025.89-r3\n',
+        ]:
+            with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError, 'must be'):
+                verify_manifest_versions(manifest)
+
     def test_config_rejects_openssh_server(self):
         text = (ROOT / 'config/t5004.config').read_text().replace(
             '# CONFIG_PACKAGE_openssh-server is not set', 'CONFIG_PACKAGE_openssh-server=y')
@@ -59,6 +72,17 @@ class BuildValidationTests(unittest.TestCase):
         for password in ['$6$example$hash', '!$6$example$hash', 'ab12345678901']:
             with self.subTest(password=password), self.assertRaises(ValueError):
                 verify_shadow(f'root:{password}:0:0:99999:7:::\n')
+
+    def test_dropbear_overlay_replaces_package(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / 'package/network/services/dropbear'
+            (package / 'patches').mkdir(parents=True)
+            (package / 'patches/0001-old.patch').write_text('old')
+            apply_dropbear_overlay(root)
+            self.assertIn('PKG_VERSION:=2026.94', (package / 'Makefile').read_text())
+            self.assertFalse((package / 'patches/0001-old.patch').exists())
+            self.assertTrue((package / 'patches/100-pubkey_path.patch').is_file())
 
     def test_recipe_version_replacement(self):
         self.assertEqual(replace_assignment('PKG_VERSION:=old\n', 'PKG_VERSION', 'new'), 'PKG_VERSION:=new\n')
