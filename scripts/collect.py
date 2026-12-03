@@ -29,6 +29,17 @@ def flatten_checksums(dist):
     path.write_text(''.join(f'{digest}  {name}\n' for digest, name in entries))
 
 
+def existing_source_files(work, tracked):
+    files = []
+    for name in tracked.split(b'\0'):
+        if not name:
+            continue
+        path = work / os.fsdecode(name)
+        if path.exists() or path.is_symlink():
+            files.append(name)
+    return files
+
+
 def archive(destination, directory, members):
     run('tar', '--sort=name', '--exclude-vcs', '--exclude=__pycache__', '--exclude=*.pyc', '-I', 'zstd -T2 -3', '-cf', str(destination), '-C', str(directory), *members)
 
@@ -136,10 +147,10 @@ def main():
         if not list((work / 'dl').glob(pattern)):
             raise ValueError(f'Corresponding source archive is missing: {pattern}')
     archive(dist / 'matching-packages.tar.zst', work / 'bin', ['packages', 'targets/ramips/mt7621/packages'])
-    tracked = subprocess.check_output(['git', '-C', str(work), 'ls-files', '-z'])
+    tracked = existing_source_files(work, subprocess.check_output(['git', '-C', str(work), 'ls-files', '-z']))
     extra = ['.config', 'feeds.conf', 'feeds', 'dl', 'package/custom', 'package/feeds', 'version', 'version.date']
     source_list = work.parent / 'source-files.list'
-    source_list.write_bytes(tracked + b''.join(name.encode() + b'\0' for name in extra))
+    source_list.write_bytes(b''.join(name + b'\0' for name in tracked) + b''.join(name.encode() + b'\0' for name in extra))
     run('tar', '--sort=name', '--exclude-vcs', '-I', 'zstd -T2 -3', '-cf', str(dist / 'corresponding-source.tar.zst'), '-C', str(work), '--null', '-T', str(source_list))
     archive(dist / 'build-recipe.tar.zst', ROOT, ['.github', '.gitattributes', '.gitignore', 'config', 'scripts', 'LICENSE'])
     report = {

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collect import flatten_checksums
+from collect import existing_source_files, flatten_checksums
 from prepare import apply_dropbear_overlay, replace_assignment
 from verify import verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_shadow, verify_sysupgrade
 
@@ -99,6 +99,14 @@ class ChecksumTests(unittest.TestCase):
             (root / 'SHA256SUMS').write_text('abc  firmware/image.bin\ndef  optional-packages/pkg.apk\n')
             flatten_checksums(root)
             self.assertEqual((root / 'SHA256SUMS').read_text(), 'abc  image.bin\ndef  pkg.apk\n')
+
+    def test_missing_tracked_files_are_skipped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'present').write_text('x')
+            (root / 'link').symlink_to('present')
+            files = existing_source_files(root, b'present\0missing\0link\0')
+            self.assertEqual(files, [b'present', b'link'])
 
     def test_duplicate_release_asset_names_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
