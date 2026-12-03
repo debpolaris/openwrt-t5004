@@ -37,10 +37,14 @@ class BuildValidationTests(unittest.TestCase):
 
     def test_manifest_rejects_openssh_server(self):
         with self.assertRaisesRegex(ValueError, 'Unexpected OpenSSH packages'):
-            verify_manifest('dropbear - 1\nopenssh-sftp-server - 1\nopenssh-server - 1\nkmod-wireguard - 1\nwireguard-tools - 1\n')
+            verify_manifest('dropbear - 1\nopenssh-sftp-server - 1\nopenssh-server - 1\nkmod-wireguard - 1\nwireguard-tools - 1\nuboot-envtools - 1\n')
+
+    def test_manifest_requires_uboot_envtools(self):
+        with self.assertRaisesRegex(ValueError, 'U-Boot envtools is missing'):
+            verify_manifest('dropbear - 1\nopenssh-sftp-server - 1\nkmod-wireguard - 1\nwireguard-tools - 1\n')
 
     def test_valid_manifest(self):
-        verify_manifest('dropbear - 1\nopenssh-sftp-server - 1\nkmod-wireguard - 1\nwireguard-tools - 1\nbase-files - 1\n')
+        verify_manifest('dropbear - 1\nopenssh-sftp-server - 1\nkmod-wireguard - 1\nwireguard-tools - 1\nuboot-envtools - 1\nbase-files - 1\n')
 
     def test_config_rejects_openssh_server(self):
         text = (ROOT / 'config/t5004.config').read_text().replace(

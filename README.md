@@ -10,6 +10,7 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 - **재현 가능성**: OpenWrt 25.12 브랜치(`openwrt-25.12`)의 커밋과 4개 피드, AWG 소스를 커밋 해시로 고정(`config/sources.json`)합니다. 같은 레시피 → 같은 이미지.
 - **AmneziaWG 선택 제공**: 공식 저장소에 없는 AWG 커널 모듈/도구를 이 커널과 일치하는 버전으로 빌드해 **선택 패키지**로 동봉합니다. 기본 이미지에는 설치하지 않습니다.
 - **SSH**: 기본 SSH는 Dropbear입니다. `openssh-sftp-server`는 펌웨어에 포함합니다. `openssh-server`와 `openssh-server-pam`은 포함하지 않으며, 빌드 검증이 이 패키지를 거부합니다.
+- **복원 스크립트 전제 패키지**: 현장 복원 스크립트가 `dropbear`, `openssh-sftp-server`, `kmod-wireguard`, `wireguard-tools`, `uboot-envtools`(`fw_printenv`)를 전제로 합니다. 특히 `uboot-envtools`는 U-Boot `ethaddr`를 읽는 데 필요합니다.
 - **불필요한 서비스 제외**: `microsocks`와 `luci-proto-amneziawg`는 빌드 설정에서 명시적으로 제외합니다.
 - **자격증명 비 embed**: 이미지에 SSH 키·비밀번호 해시·개인키가 없음을 빌드 시 검사합니다.
 
@@ -64,7 +65,7 @@ CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인�
 - `SHA256SUMS` 19개 항목 일치, `profiles.json` 해시와 실제 이미지 일치
 - sysupgrade `CONTROL`/uImage/SquashFS 구조, 커널 파티션 크기 적합
 - 메타데이터 `compat_version 1.1`, 지원 기기 `iptime,t5004`
-- 매니페스트에 Dropbear·`openssh-sftp-server`·WireGuard 존재, OpenSSH 서버·AWG·microsocks 부재
+- 매니페스트에 Dropbear·`openssh-sftp-server`·WireGuard·`uboot-envtools` 존재, OpenSSH 서버·AWG·microsocks 부재
 - 커널 소스의 CVE-2026-98432·CVE-2026-99288 수정 존재, 컴파일된 `UTS_RELEASE` = 6.12.118
 - 기존 설정·패키지 누락 없음, 이미지에 자격증명/개인키 없음, 선택 패키지 설치 시뮬레이션 통과
 

@@ -23,6 +23,7 @@ REQUIRED_CONFIG = {
     'CONFIG_PACKAGE_openssh-sftp-server': 'y',
     'CONFIG_PACKAGE_kmod-wireguard': 'y',
     'CONFIG_PACKAGE_wireguard-tools': 'y',
+    'CONFIG_PACKAGE_uboot-envtools': 'y',
     'CONFIG_PACKAGE_kmod-amneziawg': 'm',
     'CONFIG_PACKAGE_amneziawg-tools': 'm',
 }
@@ -46,8 +47,8 @@ def verify_config(text):
 
 def verify_manifest(text):
     packages = {line.split()[0] for line in text.splitlines() if line.strip()}
-    if not {'dropbear', 'openssh-sftp-server', 'kmod-wireguard', 'wireguard-tools'} <= packages:
-        raise ValueError('Dropbear, SFTP, or WireGuard is missing from the firmware manifest')
+    if not {'dropbear', 'openssh-sftp-server', 'kmod-wireguard', 'wireguard-tools', 'uboot-envtools'} <= packages:
+        raise ValueError('Dropbear, SFTP, WireGuard, or U-Boot envtools is missing from the firmware manifest')
     unexpected_openssh = {package for package in packages if package.startswith('openssh-') and package != 'openssh-sftp-server'}
     if unexpected_openssh:
         raise ValueError(f'Unexpected OpenSSH packages: {sorted(unexpected_openssh)}')
