@@ -6,7 +6,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from verify import expected_kernel, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_shadow, verify_sysupgrade
+from verify import expected_kernel, expected_series, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_series, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,7 +80,9 @@ def main():
     fwtool = work / 'staging_dir/host/bin/fwtool'
     metadata_path = firmware / 'sysupgrade-metadata.json'
     run(str(fwtool), '-i', str(metadata_path), str(sysupgrade))
-    verify_metadata(json.loads(metadata_path.read_text()))
+    metadata = json.loads(metadata_path.read_text())
+    verify_metadata(metadata)
+    verify_series(metadata, expected_series())
     manifests = list(target.glob('*.manifest'))
     if len(manifests) != 1:
         raise ValueError('Expected a single-device firmware manifest')
@@ -156,6 +158,8 @@ def main():
     report = {
         'device': 'iptime,t5004',
         'target': 'ramips/mt7621',
+        'openwrt_series': expected_series(),
+        'openwrt_version': metadata['version']['version'],
         'kernel': kernel_version,
         'kernel_package_version': versions['kernel'],
         'kernel_cve_2026_98432_fix_verified': True,

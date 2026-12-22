@@ -14,6 +14,15 @@ def expected_kernel():
         raise ValueError('openwrt.kernel in config/sources.json must be a dotted version')
     return kernel
 
+
+def expected_series():
+    lock = json.loads((ROOT / 'config' / 'sources.json').read_text())
+    series = lock['openwrt']['series']
+    if not re.fullmatch(r'\d+\.\d+', series):
+        raise ValueError('openwrt.series in config/sources.json must be a major.minor series')
+    return series
+
+
 REQUIRED_MANIFEST_VERSIONS = {
     'dnsmasq': '2.93-r4',
     'dropbear': '2026.94-r1',
@@ -88,6 +97,12 @@ def verify_metadata(metadata):
         raise ValueError('Sysupgrade trailer does not identify T5004')
     if metadata.get('version', {}).get('target') != 'ramips/mt7621':
         raise ValueError('Unexpected sysupgrade target')
+
+
+def verify_series(metadata, series):
+    version = metadata.get('version', {}).get('version', '')
+    if version != series and not version.startswith((series + '.', series + '-')):
+        raise ValueError(f'Built OpenWrt version {version!r} does not match declared series {series}')
 
 
 def verify_sysupgrade(path):

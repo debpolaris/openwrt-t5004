@@ -8,7 +8,7 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 
 - **커널 보안 패치**: 이 빌드는 **Linux 6.12.118**이며 CVE-2026-98432와 CVE-2026-99288(NoisyTCP) 수정을 빌드 시 소스 수준에서 검증합니다.
 - **DNS/SSH 보안 패치**: dnsmasq를 `2.93-r4`로 올려 CVE-2026-93006/93007/93008/93009/93011 및 CNVD-C-2026-590208 수정을 포함하고, Dropbear를 `2026.94-r1`로 올려 2026.92/93 보안 수정을 포함합니다.
-- **재현 가능성**: OpenWrt 25.12 브랜치(`openwrt-25.12`)의 커밋과 4개 피드, AWG 소스를 커밋 해시로 고정(`config/sources.json`)합니다. 같은 레시피 → 같은 이미지.
+- **재현 가능성**: `config/sources.json`이 시리즈(`series`)·브랜치(`branch`)·커밋·커널 버전과 4개 피드, AWG 소스를 고정합니다. 같은 레시피 → 같은 이미지. 시리즈 표기는 태그·릴리스 제목·노트에 자동으로 반영됩니다.
 - **AmneziaWG 선택 제공**: 공식 저장소에 없는 AWG 커널 모듈/도구를 이 커널과 일치하는 버전으로 빌드해 **선택 패키지**로 동봉합니다. 기본 이미지에는 설치하지 않습니다.
 - **SSH**: 기본 SSH는 Dropbear입니다. `openssh-sftp-server`는 펌웨어에 포함합니다. `openssh-server`와 `openssh-server-pam`은 포함하지 않으며, 빌드 검증이 이 패키지를 거부합니다.
 - **복원 스크립트 전제 패키지**: 현장 복원 스크립트가 `dropbear`, `openssh-sftp-server`, `kmod-wireguard`, `wireguard-tools`, `uboot-envtools`(`fw_printenv`)를 전제로 합니다. 특히 `uboot-envtools`는 U-Boot `ethaddr`를 읽는 데 필요합니다.
@@ -77,7 +77,7 @@ CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인�
 
 로컬 빌드는 사용하지 않습니다. 빌드와 릴리스는 GitHub Actions만 사용합니다.
 
-1. `config/sources.json`의 `openwrt.commit`을 보안 패치가 들어 있는 `openwrt-25.12` 커밋으로 바꿉니다.
+1. `config/sources.json`의 `openwrt.commit`을 보안 패치가 들어 있는 해당 시리즈 브랜치(`openwrt.branch`) 커밋으로 바꿉니다. 시리즈가 바뀌는 경우는 아래 "시리즈 전환"을 따릅니다.
 2. 같은 파일의 `openwrt.kernel`을 그 커널 버전으로 바꿉니다. `scripts/prepare.py`, `scripts/verify.py`, `scripts/collect.py`는 이 값을 읽어 소스와 컴파일 결과가 일치하는지 확인합니다.
 3. Actions에서 `Build T5004 firmware`를 `workflow_dispatch`로 실행합니다. 성공하면 prerelease가 만들어집니다.
 
@@ -86,6 +86,23 @@ CVE 수정 여부를 보는 소스 패턴은 `scripts/verify.py`에 있습니다
 ## dnsmasq / Dropbear 보안 업데이트
 
 `config/sources.json`의 `openwrt.commit`에 dnsmasq 보안 수정이 포함된 커밋을 고정하고, `config/dropbear/` 오버레이의 `Makefile`, `Config.in`, `patches/`를 새 Dropbear 릴리스에 맞춰 갱신합니다. `scripts/verify.py`는 빌드된 매니페스트에서 `dnsmasq 2.93-r4`와 `dropbear 2026.94-r1`을 확인합니다.
+
+## 시리즈 전환 (예: 25.12 → 26.x)
+
+시리즈 전환은 월간 보안 범프와 다른 작업이며 **자동 커밋 대상이 아닙니다.** 에이전트는 전환을 감지하면 커밋하지 않고 중단한 뒤 아래 체크리스트를 보고해야 합니다.
+
+`config/sources.json`의 `openwrt.series`가 태그·릴리스 제목·노트의 시리즈 표기를 결정하고, `openwrt.branch`는 업스트림 조회 기준 브랜치입니다. `scripts/collect.py`가 빌드된 이미지의 실제 버전과 `series` 일치를 검사하므로 선언이 틀리면 빌드가 실패합니다.
+
+전환 시 함께 확인해야 하는 것:
+
+1. **피드 재핀**: `feeds`의 4개 커밋을 새 시리즈 브랜치(`openwrt-<series>`)의 커밋으로 다시 고정합니다. 피드는 시리즈별로 ABI가 다릅니다.
+2. **kmod ABI**: 커널이 바뀌면 공식 저장소 kmod는 호환되지 않습니다. 릴리스의 `matching-packages.tar.zst`만 사용한다는 전제가 유지되는지 확인합니다.
+3. **AWG 호환**: `awg_kernel.version`이 새 커널과 일치해야 합니다. `scripts/prepare.py`는 AWG Makefile의 `Build/Prepare` 오버라이드와 `WIREGUARD_VERSION` 줄을 정규식으로 제거하므로, 업스트림 구조가 바뀌면 이 검사가 실패합니다.
+4. **패키지 구성**: `config/t5004.config`의 패키지명·기본값이 새 시리즈에서 유효한지 확인하고 `scripts/verify.py`의 `REQUIRED_CONFIG`를 함께 갱신합니다.
+5. **커널 파티션**: 새 커널이 T5004의 4 MiB 커널 파티션을 넘지 않는지 확인합니다.
+6. **Dropbear 오버레이**: `config/dropbear/`가 새 시리즈의 패키지 구조와 맞는지 확인합니다.
+7. **보안 검사 패턴**: `scripts/verify.py`의 CVE 소스 패턴과 `REQUIRED_MANIFEST_VERSIONS`, `scripts/test_verify.py`를 갱신합니다.
+8. **현장 검증**: 시리즈 전환은 설정 마이그레이션 위험이 크므로 실기기 부팅·네트워크 확인 없이 플래시하지 않습니다.
 
 ## 빌드 재현
 

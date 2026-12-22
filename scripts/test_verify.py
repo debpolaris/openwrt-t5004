@@ -1,4 +1,5 @@
 import io
+import json
 import shutil
 import subprocess
 import tarfile
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from collect import existing_source_files, flatten_checksums
 from prepare import apply_dropbear_overlay, replace_assignment
-from verify import verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_shadow, verify_sysupgrade
+from verify import expected_series, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_series, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -90,6 +91,20 @@ class BuildValidationTests(unittest.TestCase):
     def test_recipe_changes_fail_closed(self):
         with self.assertRaises(ValueError):
             replace_assignment('OTHER:=old\n', 'PKG_VERSION', 'new')
+
+    def test_declared_series_matches_branch(self):
+        lock = json.loads((ROOT / 'config/sources.json').read_text())
+        self.assertEqual(lock['openwrt']['branch'], f'openwrt-{expected_series()}')
+
+    def test_series_accepts_snapshot_and_point_release(self):
+        for version in ['25.12', '25.12-SNAPSHOT', '25.12.7']:
+            with self.subTest(version=version):
+                verify_series({'version': {'version': version}}, '25.12')
+
+    def test_series_mismatch_is_rejected(self):
+        for version in ['26.04-SNAPSHOT', '24.10.5', '']:
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, 'does not match declared series'):
+                verify_series({'version': {'version': version}}, '25.12')
 
 
 class ChecksumTests(unittest.TestCase):
