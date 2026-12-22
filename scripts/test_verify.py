@@ -9,7 +9,7 @@ from pathlib import Path
 
 from collect import existing_source_files, flatten_checksums
 from prepare import replace_assignment
-from verify import expected_series, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_series, verify_shadow, verify_sysupgrade
+from verify import CVE_INET_OPT_UAF, CVE_NOISYTCP, KERNEL_CVES_VERIFIED, expected_series, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_series, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -202,6 +202,18 @@ class KernelValidationTests(unittest.TestCase):
         (self.kernel / 'include/generated/utsrelease.h').write_text('#define UTS_RELEASE "6.12.117"\n')
         with self.assertRaisesRegex(ValueError, 'Compiled kernel release'):
             verify_kernel(self.work)
+
+    def test_kernel_cve_errors_name_exported_cves(self):
+        source = self.kernel / 'net/ipv4/af_inet.c'
+        original = source.read_text()
+        source.write_text(original.replace('kfree_rcu', 'kfree'))
+        with self.assertRaises(ValueError) as caught:
+            verify_kernel(self.work)
+        self.assertTrue(any(cve in str(caught.exception) for cve in KERNEL_CVES_VERIFIED))
+        source.write_text(original)
+
+    def test_exported_cve_list_matches_constants(self):
+        self.assertEqual(KERNEL_CVES_VERIFIED, (CVE_INET_OPT_UAF, CVE_NOISYTCP))
 
     def test_ambiguous_kernel_tree_is_rejected(self):
         (self.work / 'build_dir/target-other/linux-ramips_mt7621/linux-6.12.122').mkdir(parents=True)

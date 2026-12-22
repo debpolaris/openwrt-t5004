@@ -179,6 +179,31 @@ scripts/verify.py     # 설정/커널 검증
 scripts/collect.py    # 이미지/매니페스트/소스 검증과 수집
 ```
 
+## GitHub MCP 커넥터 제약과 워크플로 변경 절차
+
+Cloud Qoder의 GitHub MCP 커넥터는 Qoder 관리 게이트웨이(`mcp.qoder.com`)를 사용하며 토큰에 `workflow` 스코프가 없습니다. 따라서 **`.github/workflows/**`는 커넥터로 쓸 수 없습니다**(contents API와 git push 모두 거부됩니다). 브랜치 삭제 도구도 없습니다. 스코프는 사용자 설정으로 늘릴 수 없고, PAT 기반 커스텀 커넥터는 정적 헤더/env 때문에 클라우드 동기화 대상이 아닙니다.
+
+**월간 보안 범프는 커넥터만으로 완결됩니다.** 릴리스 노트의 가변 문구는 `scripts/collect.py`가 만드는 `dist/verification.json`에서 파생되므로 `build.yml`을 고칠 필요가 없습니다.
+
+| 노트 문구 | 출처 |
+| --- | --- |
+| 커널 CVE 목록 | `scripts/verify.py`의 `KERNEL_CVES_VERIFIED` → `kernel_cves_verified` |
+| 오버레이 유무 | `config/dropbear/` 존재 여부 → `package_overlay_applied` |
+| 시리즈·실제 버전 | `openwrt_series`, `openwrt_version` |
+| dnsmasq·Dropbear 버전 | 빌드 매니페스트 → `dnsmasq_version`, `dropbear_version` |
+| 태그·릴리스 제목 | `config/sources.json`의 `series` |
+
+CVE 검사를 추가·변경할 때는 `scripts/verify.py`의 상수와 검사 패턴만 고치면 노트가 따라옵니다.
+
+**워크플로 자체를 바꿔야 하는 드문 경우**에는 사용자가 GitHub 웹 UI에서 직접 편집합니다. 에이전트는 편집할 정확한 문자열을 산출해 제시하고 사용자가 붙여넣습니다.
+
+- 워크플로 편집: `https://github.com/debpolaris/openwrt-t5004/edit/main/.github/workflows/build.yml`
+- 브랜치 삭제: `https://github.com/debpolaris/openwrt-t5004/branches`
+
+`.github/`는 push 트리거의 `paths`에 없으므로 워크플로만 고치는 커밋은 빌드를 발화시키지 않습니다.
+
+오버레이를 다시 도입할 때는 `config/dropbear/` 디렉터리와 `scripts/prepare.py`의 적용 함수를 **함께** 복원해야 `package_overlay_applied`가 정확해집니다. 디렉터리만 있으면 노트는 오버레이가 적용됐다고 보고하지만 실제로는 적용되지 않습니다.
+
 ## 소스 제공 (GPL)
 
 릴리스의 `corresponding-source.tar.zst`에 빌드 트리의 대응 소스가, `build-recipe.tar.zst`에 레시피 사본이 포함됩니다.

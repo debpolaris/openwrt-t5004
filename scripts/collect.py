@@ -6,7 +6,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from verify import expected_kernel, expected_series, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_series, verify_shadow, verify_sysupgrade
+from verify import KERNEL_CVES_VERIFIED, expected_kernel, expected_series, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_series, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -162,8 +162,8 @@ def main():
         'openwrt_version': metadata['version']['version'],
         'kernel': kernel_version,
         'kernel_package_version': versions['kernel'],
-        'kernel_cve_2026_98432_fix_verified': True,
-        'kernel_cve_2026_99288_fix_verified': True,
+        'kernel_cves_verified': list(KERNEL_CVES_VERIFIED),
+        'package_overlay_applied': (ROOT / 'config' / 'dropbear').is_dir(),
         'dnsmasq_version': versions['dnsmasq'],
         'dropbear_version': versions['dropbear'],
         'dropbear_installed': True,

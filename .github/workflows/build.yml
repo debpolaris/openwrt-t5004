@@ -7,7 +7,6 @@ on:
     paths:
       - 'config/sources.json'
       - 'config/t5004.config'
-      - 'config/dropbear/**'
       - 'scripts/**'
 
 permissions:
@@ -111,13 +110,17 @@ jobs:
           recipe_commit = os.environ['GITHUB_SHA']
           tag = f"v{series}-k{verification['kernel']}-{commit[:12]}-{recipe_commit[:12]}"
           title = f"T5004 OpenWrt {series} Linux {verification['kernel']} (prerelease)"
+          overlay_note = ('- No package overlay: every package comes from the pinned upstream sources'
+                          if not verification['package_overlay_applied']
+                          else '- Package overlay applied; see config/ in the build recipe')
           notes = '\n'.join([
               f"# T5004 firmware {verification['kernel']}",
               '',
               f"- OpenWrt {verification['openwrt_version']}, revision `custom-{commit[:12]}` (`{commit}`)",
               '- Target `ramips/mt7621`, device `iptime,t5004`',
-              f"- Linux **{verification['kernel']}**; CVE-2026-98432 and CVE-2026-99288 source corrections verified",
+              f"- Linux **{verification['kernel']}**; {', '.join(verification['kernel_cves_verified'])} source corrections verified",
               '- Dropbear SSH with `openssh-sftp-server`; OpenSSH server is not installed',
+              overlay_note,
               f"- Security updates: dnsmasq {verification['dnsmasq_version']}, Dropbear {verification['dropbear_version']}",
               '- WireGuard installed; AmneziaWG provided only as optional packages',
               f"- {verification['installed_package_count']} installed packages; optional package install simulation passed",

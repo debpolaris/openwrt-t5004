@@ -6,6 +6,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+CVE_INET_OPT_UAF = 'CVE-2026-98432'
+CVE_NOISYTCP = 'CVE-2026-99288'
+KERNEL_CVES_VERIFIED = (CVE_INET_OPT_UAF, CVE_NOISYTCP)
+
 
 def expected_kernel():
     lock = json.loads((ROOT / 'config' / 'sources.json').read_text())
@@ -136,7 +140,7 @@ def verify_kernel(work):
         ('net/ipv4/tcp_ipv4.c', 'kfree_rcu(rcu_dereference_protected(inet_rsk(req)->ireq_opt, 1), rcu);'),
     ]:
         if expression not in (kernel / filename).read_text():
-            raise ValueError(f'CVE-2026-98432 correction missing from {filename}')
+            raise ValueError(f'{CVE_INET_OPT_UAF} correction missing from {filename}')
     noisytcp = {
         'net/ipv4/inet_hashtables.c': [
             'hlist_nulls_unhashed_lockless(&sk->sk_nulls_node)',
@@ -160,7 +164,7 @@ def verify_kernel(work):
         source = re.sub(r'\s+', ' ', (kernel / filename).read_text()).strip()
         for expression in expressions:
             if expression not in source:
-                raise ValueError(f'CVE-2026-99288 correction missing from {filename}')
+                raise ValueError(f'{CVE_NOISYTCP} correction missing from {filename}')
     release = (kernel / 'include/generated/utsrelease.h').read_text()
     if not re.search(rf'^#define UTS_RELEASE "{re.escape(kernel_version)}"$', release, re.MULTILINE):
         raise ValueError(f'Compiled kernel release is not {kernel_version}')
