@@ -6,8 +6,8 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 
 ## 왜 공식 OpenWrt 대신 커스텀 빌드인가
 
-- **커널 보안 패치**: 이 빌드는 **Linux 6.12.118**이며 CVE-2026-98432와 CVE-2026-99288(NoisyTCP) 수정을 빌드 시 소스 수준에서 검증합니다.
-- **DNS/SSH 보안 패치**: dnsmasq를 `2.93-r4`로 올려 CVE-2026-93006/93007/93008/93009/93011 및 CNVD-C-2026-590208 수정을 포함하고, Dropbear를 `2026.94-r1`로 올려 2026.92/93 보안 수정을 포함합니다.
+- **커널 보안 패치**: 이 빌드는 **Linux 6.12.122**이며 CVE-2026-98432와 CVE-2026-99288(NoisyTCP) 수정을 빌드 시 소스 수준에서 검증합니다.
+- **DNS/SSH 보안 패치**: OpenWrt 업스트림(`v25.12.7`)만 사용해 dnsmasq `2.93-r6`(CVE-2026-93006/93007/93008/93009/93011·CNVD-C-2026-590208, DNSSecurity 계열 CVE-2026-149676/4891/133730)과 Dropbear `2026.95-r2`(CVE-2026-146431)를 얻습니다. 패키지 오버레이는 2026-12-22에 폐지했습니다.
 - **재현 가능성**: `config/sources.json`이 시리즈(`series`)·브랜치(`branch`)·커밋·커널 버전과 4개 피드, AWG 소스를 고정합니다. 같은 레시피 → 같은 이미지. 시리즈 표기는 태그·릴리스 제목·노트에 자동으로 반영됩니다.
 - **AmneziaWG 선택 제공**: 공식 저장소에 없는 AWG 커널 모듈/도구를 이 커널과 일치하는 버전으로 빌드해 **선택 패키지**로 동봉합니다. 기본 이미지에는 설치하지 않습니다.
 - **SSH**: 기본 SSH는 Dropbear입니다. `openssh-sftp-server`는 펌웨어에 포함합니다. `openssh-server`와 `openssh-server-pam`은 포함하지 않으며, 빌드 검증이 이 패키지를 거부합니다.
@@ -17,14 +17,16 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 
 ## 현재 릴리스
 
-[`v25.12-k6.12.118-1ae48a30b49e-e744153ea27f`](https://github.com/debpolaris/openwrt-t5004/releases/tag/v25.12-k6.12.118-1ae48a30b49e-e744153ea27f) (prerelease)
+**내려받을 수 있는 최신 릴리스**: [`v25.12-k6.12.118-1ae48a30b49e-e744153ea27f`](https://github.com/debpolaris/openwrt-t5004/releases/tag/v25.12-k6.12.118-1ae48a30b49e-e744153ea27f) (prerelease)
 
 - OpenWrt 25.12-SNAPSHOT, revision `custom-1ae48a30b49e`, target `ramips/mt7621`, device `iptime,t5004`
-- Linux 6.12.118, dnsmasq 2.93-r4, Dropbear 2026.94-r1 + `openssh-sftp-server`, WireGuard 포함, AWG 선택 모듈, 패키지 130개
+- Linux 6.12.118, dnsmasq 2.93-r4, Dropbear 2026.94-r1(패키지 오버레이로 선행 적용) + `openssh-sftp-server`, WireGuard 포함, AWG 선택 모듈, 패키지 130개
 - dnsmasq CVE-2026-93006/93007/93008/93009/93011·CNVD-C-2026-590208 수정과 Dropbear 2026.92/93 보안 수정을 포함합니다.
 - **실기기 부팅·네트워크 테스트는 하지 않았습니다.** prerelease로 표시하는 이유입니다.
 - 이전 `v25.12-k6.12.118-081ea0bddbf0-5a443a406ad3` 릴리스는 dnsmasq/Dropbear 보안 패치가 없어 이 태그로 대체했습니다.
 - 알려진 제한: VLAN-aware bridge STP 사용 전 [OpenWrt issue 25457](https://github.com/openwrt/openwrt/issues/25457) 검토.
+
+**2026-12-22 보안 범프(재빌드 진행 중)**: `config/sources.json`의 `openwrt.commit`을 v25.12.7 태그 `9b2171e9c493`으로 올렸습니다. CI가 `v25.12-k6.12.122-9b2171e9c493-<레시피 커밋 12자>` 태그의 prerelease를 만듭니다. 이 빌드부터는 오버레이 없이 업스트림만 사용하며 dnsmasq `2.93-r6`과 Dropbear `2026.95-r2`(CVE-2026-146431)를 포함합니다. 빌드가 성공하면 Releases가 그 태그로 갱신되고, 아래 "검증 상태"·커널 크기 수치는 새 릴리스 기준으로 다시 측정됩니다.
 
 ## 설치
 
@@ -36,7 +38,7 @@ sysupgrade -n /tmp/openwrt-ramips-mt7621-iptime_t5004-squashfs-sysupgrade.bin
 - **원격 플래시 금지 사유**: 이미지에는 openssh-server가 없고 기본 dropbear는 자격증명이 없습니다. 접속이 끊기면 원격으로 복구할 수단이 없습니다. T5004에는 원격 콘솔이 없습니다.
 - 설정 유지 업그레이드를 하더라도 `/root/.ssh/authorized_keys`와 `/root`의 스크립트는 기본 보존 대상이 아닙니다. `/etc/sysupgrade.conf`에 보존 목록을 명시하십시오.
 - `*-initramfs-kernel.bin`은 플래시 없이 RAM으로 부팅해 테스트/복구할 때 씁니다.
-- 커널 멤버는 3,438,422 bytes(약 3.28 MiB)로 T5004의 4 MiB 커널 파티션 이내임을 확인했습니다.
+- 커널 파티션 여유: `v25.12-k6.12.118-…` 이미지에서 커널 멤버 3,438,422 bytes(약 3.28 MiB)로 T5004의 4 MiB 커널 파티션 이내임을 확인했습니다. 빌드마다 `scripts/verify.py`의 `verify_sysupgrade()`가 4 MiB 초과를 거부하므로, 범프 후 여유가 줄었으면 새 릴리스 값으로 판단합니다.
 
 ## 설치 후 구성
 
@@ -61,14 +63,14 @@ apk add --keys-dir /tmp/awg-keys \
 
 ## 검증 상태
 
-CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인한 것:
+CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인한 것 — 아래 실측값은 `v25.12-k6.12.118-1ae48a30b49e-e744153ea27f` 릴리스 기준이며, 재빌드된 릴리스마다 CI가 같은 검사를 다시 수행합니다:
 
 - `SHA256SUMS` 19개 항목 일치, `profiles.json` 해시와 실제 이미지 일치
-- 매니페스트의 `dnsmasq 2.93-r4`, `Dropbear 2026.94-r1` 버전 일치
+- 매니페스트의 `dnsmasq 2.93-r4`, `Dropbear 2026.94-r1` 버전 일치 (현재 `REQUIRED_MANIFEST_VERSIONS`는 업스트림 값 `dnsmasq 2.93-r6`, `dropbear 2026.95-r2`)
 - sysupgrade `CONTROL`/uImage/SquashFS 구조, 커널 파티션 크기 적합
 - 메타데이터 `compat_version 1.1`, 지원 기기 `iptime,t5004`
 - 매니페스트에 Dropbear·`openssh-sftp-server`·WireGuard·`uboot-envtools` 존재, OpenSSH 서버·AWG·microsocks 부재
-- 커널 소스의 CVE-2026-98432·CVE-2026-99288 수정 존재, 컴파일된 `UTS_RELEASE` = 6.12.118
+- 커널 소스의 CVE-2026-98432·CVE-2026-99288 수정 존재, 컴파일된 `UTS_RELEASE` = 6.12.118 (핀은 6.12.122)
 - 기존 설정·패키지 누락 없음, 이미지에 자격증명/개인키 없음, 선택 패키지 설치 시뮬레이션 통과
 
 확인하지 않은 것: 실기기 부팅, 무선/유선 네트워크 동작, WireGuard 실터널, 장기 안정성.
@@ -85,34 +87,42 @@ CVE 수정 여부를 보는 소스 패턴은 `scripts/verify.py`에 있습니다
 
 ## dnsmasq / Dropbear 보안 업데이트
 
-`config/sources.json`의 `openwrt.commit`에 dnsmasq 보안 수정이 포함된 커밋을 고정하고, `config/dropbear/` 오버레이의 `Makefile`, `Config.in`, `patches/`를 새 Dropbear 릴리스에 맞춰 갱신합니다. `scripts/verify.py`는 빌드된 매니페스트에서 `dnsmasq 2.93-r4`와 `dropbear 2026.94-r1`을 확인합니다. 오버레이는 임시 장치이므로 매월 존속 필요성을 재평가합니다(아래 "오버레이 수명주기").
+두 패키지는 **업스트림 핀만으로** 관리합니다. `config/sources.json`의 `openwrt.commit`에 필요한 보안 수정이 들어간 커밋을 고정하면 되고, 현재 `config/`에는 패키지 오버레이가 없습니다. `scripts/verify.py`는 빌드된 매니페스트에서 `dnsmasq 2.93-r6`과 `dropbear 2026.95-r2`를 확인합니다. 확인 버전을 바꾸는 것은 게이트 3(사람 승인) 대상입니다. 업스트림이 아직 수정을 제공하지 않아 오버레이가 다시 필요해지면 아래 수명주기 판정을 따릅니다.
 
-## 오버레이 수명주기 (임시 장치)
+## 패키지 오버레이 수명주기 (현재 오버레이 없음)
 
-`config/dropbear/`는 **업스트림이 아직 제공하지 않는 보안 수정을 선행 적용하기 위한 임시 오버레이**입니다. 영구 커스텀이 아니므로 매 빌드마다 존속 필요성을 재평가합니다.
+`config/dropbear/`는 **업스트림이 아직 제공하지 않는 보안 수정을 선행 적용하기 위한 임시 장치**였습니다. 2026-12-22 월간 보안 검토에서 요건이 사라져 **폐지**했고, 이제 dnsmasq·Dropbear 보안 수정은 전부 OpenWrt 업스트림 핀(`9b2171e9c493` = `v25.12.7`)에서 얻습니다.
 
-현재 존재 이유: 핀된 OpenWrt 커밋이 가진 Dropbear보다 높은 버전(`2026.94-r1`)이 필요했고, 그 버전이 2026.92/93 보안 수정을 포함하기 때문입니다. `patches/`의 8개 패치는 전부 OpenWrt 업스트림 표준 패치이며 사용자 커스텀이 아닙니다.
+폐지 근거(실측 대조):
 
-매월 판정 기준:
+- 업스트림이 오버레이가 요구한 `2026.94-r1`보다 높은 `dropbear 2026.95-r2`를 제공(`d8db73c`)하고, CVE-2026-146431(ECDSA 서명 타이밍, NVD 8.7)이 그 수정으로 해결됩니다.
+- 업스트림 `package/network/services/dropbear/patches/`와 오버레이 `patches/`의 파일명이 **8/8 일치**, 오버레이에만 있는 패치 **0개**.
+- 내용까지 달랐던 4개 패치는 전부 업스트림 `6a86e76`(root 인증 검사 강화)에 반영된 것이어서, 폐지 시 유실되는 보안 동작이 없습니다.
+- 오버레이에만 있던 Kconfig 항목 2개의 기본값은 Dropbear 2026.95의 `src/default_options.h`와 동일했습니다(`MAX_PUBKEY_QUERIES` 15, `DEFAULT_MAX_DURATION` 0). 릴리스 `build.config`도 같은 값을 담고 있고, `DROPBEAR_ECDSA`는 2026.95에서 `default y if !SMALL_FLASH`라 켜진 상태라 안전합니다.
+
+원칙은 그대로 유효합니다. 오버레이가 존재하는 상태에서는 매 빌드마다 존속 필요성을 재평가합니다:
 
 | 상황 | 조치 |
 | --- | --- |
-| 새 핀의 업스트림 버전이 오버레이 버전 이상이고 필요한 수정을 모두 포함 | **폐지 후보** — 게이트에서 사람 승인 후 제거 |
+| 새 핀의 업스트림 버전이 오버레이 버전 이상이고 필요한 수정을 모두 포함 | **폐지 후보** — 게이트 2에서 사람 승인 후 제거 |
 | 업스트림이 아직 해당 수정을 미포함 | **유지** — 필요 시 오버레이를 새 버전으로 갱신 |
 | 오버레이에 업스트림에 없는 패치가 존재 | **유지** — 해당 패치 유실 여부를 확인한 뒤 결정 |
 
 폐지 전 필수 증거: 업스트림 `package/network/services/dropbear/Makefile`의 `PKG_VERSION`/`PKG_RELEASE`와 `patches/` 목록을 오버레이와 대조하여, **오버레이에만 있는 패치가 없음**을 확인합니다. 버전 번호만 비교하고 폐지하지 않습니다.
 
-폐지 시 한 커밋으로 함께 가야 하는 것:
+신설·폐지할 때 한 커밋으로 함께 가야 하는 것(2026-12-22 폐지에서 실제 변경한 항목):
 
-1. `config/dropbear/` 삭제
-2. `scripts/prepare.py`의 `apply_dropbear_overlay()` 호출 제거 — 현재 무조건 호출되며 디렉터리가 없으면 예외를 던집니다
+1. `config/dropbear/` 삭제 (신설이면 추가)
+2. `scripts/prepare.py`의 `apply_dropbear_overlay()` 함수와 호출 — 오버레이를 없애면 호출도 같이 제거합니다(호출은 무조건 실행되며 디렉터리가 없으면 예외를 던집니다)
 3. `scripts/verify.py`의 `REQUIRED_MANIFEST_VERSIONS`를 업스트림 버전으로 갱신
 4. `scripts/test_verify.py`의 `test_dropbear_overlay_replaces_package` 제거 또는 갱신
 5. `config/sources.json`의 `openwrt.commit`을 해당 업스트림 버전이 포함된 커밋으로 범프
-6. 이 문서 갱신
+6. `.github/workflows/build.yml`의 push 트리거 경로 목록과 릴리스 노트 문구
+7. 이 문서 갱신
 
-오버레이를 신설하는 경우도 같은 절차를 따르며, 사람 승인 없이 신설하지 않습니다.
+신설도 같은 절차를 따르며, **사람 승인 없이(게이트 2) 오버레이를 신설하지 않습니다.**
+
+2026-12-22 폐지 커밋에서는 위 6항을 반영하지 못했습니다. 리뷰 에이전트는 `.github/workflows/build.yml`을 고칠 수 없어서 push 트리거의 `config/dropbear/**` 경로와 릴리스 노트 문구가 그대로 남아 있습니다. 지금은 그 경로에 해당하는 디렉터리가 없어 빌드 동작에는 영향이 없고, 사람이 후속으로 정리할 항목입니다.
 
 ## 커널 수정이 업스트림에 아직 없을 때
 
@@ -152,7 +162,7 @@ CVE 수정 여부를 보는 소스 패턴은 `scripts/verify.py`에 있습니다
 3. **AWG 호환**: `awg_kernel.version`이 새 커널과 일치해야 합니다. `scripts/prepare.py`는 AWG Makefile의 `Build/Prepare` 오버라이드와 `WIREGUARD_VERSION` 줄을 정규식으로 제거하므로, 업스트림 구조가 바뀌면 이 검사가 실패합니다.
 4. **패키지 구성**: `config/t5004.config`의 패키지명·기본값이 새 시리즈에서 유효한지 확인하고 `scripts/verify.py`의 `REQUIRED_CONFIG`를 함께 갱신합니다.
 5. **커널 파티션**: 새 커널이 T5004의 4 MiB 커널 파티션을 넘지 않는지 확인합니다.
-6. **Dropbear 오버레이**: `config/dropbear/`가 새 시리즈의 패키지 구조와 맞는지 확인합니다.
+6. **패키지 오버레이**: 현재 `config/`에 오버레이가 없습니다(2026-12-22 폐지). 새 시리즈에서 업스트림만으로 필요한 보안 버전을 얻는지 확인하고, 오버레이를 되살려야 하면 게이트 2 승인을 받습니다.
 7. **보안 검사 패턴**: `scripts/verify.py`의 CVE 소스 패턴과 `REQUIRED_MANIFEST_VERSIONS`, `scripts/test_verify.py`를 갱신합니다.
 8. **현장 검증**: 시리즈 전환은 설정 마이그레이션 위험이 크므로 실기기 부팅·네트워크 확인 없이 플래시하지 않습니다.
 
@@ -162,7 +172,6 @@ GitHub Actions 워크플로 `Build T5004 firmware`를 `workflow_dispatch`로 실
 
 ```
 config/sources.json   # 핀된 커밋/버전
-config/dropbear/      # Dropbear 패키지 오버레이
 config/t5004.config   # 빌드 설정(대상 기기, WireGuard, AWG=m, 제외 목록)
 scripts/prepare.py    # 소스 준비
 scripts/build.sh      # 빌드
