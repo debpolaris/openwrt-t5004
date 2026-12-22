@@ -85,7 +85,46 @@ CVE 수정 여부를 보는 소스 패턴은 `scripts/verify.py`에 있습니다
 
 ## dnsmasq / Dropbear 보안 업데이트
 
-`config/sources.json`의 `openwrt.commit`에 dnsmasq 보안 수정이 포함된 커밋을 고정하고, `config/dropbear/` 오버레이의 `Makefile`, `Config.in`, `patches/`를 새 Dropbear 릴리스에 맞춰 갱신합니다. `scripts/verify.py`는 빌드된 매니페스트에서 `dnsmasq 2.93-r4`와 `dropbear 2026.94-r1`을 확인합니다.
+`config/sources.json`의 `openwrt.commit`에 dnsmasq 보안 수정이 포함된 커밋을 고정하고, `config/dropbear/` 오버레이의 `Makefile`, `Config.in`, `patches/`를 새 Dropbear 릴리스에 맞춰 갱신합니다. `scripts/verify.py`는 빌드된 매니페스트에서 `dnsmasq 2.93-r4`와 `dropbear 2026.94-r1`을 확인합니다. 오버레이는 임시 장치이므로 매월 존속 필요성을 재평가합니다(아래 "오버레이 수명주기").
+
+## 오버레이 수명주기 (임시 장치)
+
+`config/dropbear/`는 **업스트림이 아직 제공하지 않는 보안 수정을 선행 적용하기 위한 임시 오버레이**입니다. 영구 커스텀이 아니므로 매 빌드마다 존속 필요성을 재평가합니다.
+
+현재 존재 이유: 핀된 OpenWrt 커밋이 가진 Dropbear보다 높은 버전(`2026.94-r1`)이 필요했고, 그 버전이 2026.92/93 보안 수정을 포함하기 때문입니다. `patches/`의 8개 패치는 전부 OpenWrt 업스트림 표준 패치이며 사용자 커스텀이 아닙니다.
+
+매월 판정 기준:
+
+| 상황 | 조치 |
+| --- | --- |
+| 새 핀의 업스트림 버전이 오버레이 버전 이상이고 필요한 수정을 모두 포함 | **폐지 후보** — 게이트에서 사람 승인 후 제거 |
+| 업스트림이 아직 해당 수정을 미포함 | **유지** — 필요 시 오버레이를 새 버전으로 갱신 |
+| 오버레이에 업스트림에 없는 패치가 존재 | **유지** — 해당 패치 유실 여부를 확인한 뒤 결정 |
+
+폐지 전 필수 증거: 업스트림 `package/network/services/dropbear/Makefile`의 `PKG_VERSION`/`PKG_RELEASE`와 `patches/` 목록을 오버레이와 대조하여, **오버레이에만 있는 패치가 없음**을 확인합니다. 버전 번호만 비교하고 폐지하지 않습니다.
+
+폐지 시 한 커밋으로 함께 가야 하는 것:
+
+1. `config/dropbear/` 삭제
+2. `scripts/prepare.py`의 `apply_dropbear_overlay()` 호출 제거 — 현재 무조건 호출되며 디렉터리가 없으면 예외를 던집니다
+3. `scripts/verify.py`의 `REQUIRED_MANIFEST_VERSIONS`를 업스트림 버전으로 갱신
+4. `scripts/test_verify.py`의 `test_dropbear_overlay_replaces_package` 제거 또는 갱신
+5. `config/sources.json`의 `openwrt.commit`을 해당 업스트림 버전이 포함된 커밋으로 범프
+6. 이 문서 갱신
+
+오버레이를 신설하는 경우도 같은 절차를 따르며, 사람 승인 없이 신설하지 않습니다.
+
+## 커널 수정이 업스트림에 아직 없을 때
+
+커널 CVE 수정이 kernel.org에는 공개됐지만 OpenWrt 브랜치가 아직 커널을 범프하지 않은 경우가 있습니다. 이 저장소에는 **커널 패치 오버레이 메커니즘이 없습니다.** 커널 수정은 `openwrt.commit` 핀이 가진 커널 버전으로만 얻으며, `scripts/prepare.py`가 `target/linux/generic/kernel-<series>`의 `LINUX_VERSION-<series>` 일치를 검사합니다.
+
+따라서 이 상황에서는 자동 커밋하지 말고 게이트에서 선택지를 제시합니다:
+
+- 업스트림 범프 대기 (가장 안전)
+- 범프가 이미 들어간 더 새로운 시리즈 브랜치 커밋으로 핀 이동
+- 커널 패치 오버레이 신설 (`prepare.py`·`verify.py` 변경 필요, 사람 승인 필수)
+
+`scripts/verify.py`의 CVE 소스 패턴을 삭제하거나 완화해서 빌드를 통과시키는 것은 **어떤 경우에도 금지**입니다. 검사가 실패하면 그것은 수정이 없다는 뜻이므로, 검사를 고치는 대신 소스를 고쳐야 합니다.
 
 ## 시리즈 전환 (예: 25.12 → 26.x)
 
