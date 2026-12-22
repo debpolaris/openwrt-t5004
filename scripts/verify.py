@@ -24,8 +24,8 @@ def expected_series():
 
 
 REQUIRED_MANIFEST_VERSIONS = {
-    'dnsmasq': '2.93-r4',
-    'dropbear': '2026.94-r1',
+    'dnsmasq': '2.93-r6',
+    'dropbear': '2026.95-r2',
 }
 
 REQUIRED_CONFIG = {

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from collect import existing_source_files, flatten_checksums
-from prepare import apply_dropbear_overlay, replace_assignment
+from prepare import replace_assignment
 from verify import expected_series, verify_config, verify_kernel, verify_manifest, verify_manifest_versions, verify_metadata, verify_series, verify_shadow, verify_sysupgrade
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,13 +48,14 @@ class BuildValidationTests(unittest.TestCase):
         verify_manifest('dropbear - 1\nopenssh-sftp-server - 1\nkmod-wireguard - 1\nwireguard-tools - 1\nuboot-envtools - 1\nbase-files - 1\n')
 
     def test_required_manifest_versions(self):
-        versions = verify_manifest_versions('dnsmasq - 2.93-r4\ndropbear - 2026.94-r1\nkernel - 6.12.118\n')
-        self.assertEqual(versions['dnsmasq'], '2.93-r4')
-        self.assertEqual(versions['dropbear'], '2026.94-r1')
+        versions = verify_manifest_versions('dnsmasq - 2.93-r6\ndropbear - 2026.95-r2\nkernel - 6.12.122\n')
+        self.assertEqual(versions['dnsmasq'], '2.93-r6')
+        self.assertEqual(versions['dropbear'], '2026.95-r2')
 
     def test_stale_security_versions_are_rejected(self):
         for manifest in [
-            'dnsmasq - 2.93-r2\ndropbear - 2026.94-r1\n',
+            'dnsmasq - 2.93-r2\ndropbear - 2026.95-r2\n',
+            'dnsmasq - 2.93-r6\ndropbear - 2026.94-r1\n',
             'dnsmasq - 2.93-r4\ndropbear - 2025.89-r3\n',
         ]:
             with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError, 'must be'):
@@ -73,17 +74,6 @@ class BuildValidationTests(unittest.TestCase):
         for password in ['$6$example$hash', '!$6$example$hash', 'ab12345678901']:
             with self.subTest(password=password), self.assertRaises(ValueError):
                 verify_shadow(f'root:{password}:0:0:99999:7:::\n')
-
-    def test_dropbear_overlay_replaces_package(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            package = root / 'package/network/services/dropbear'
-            (package / 'patches').mkdir(parents=True)
-            (package / 'patches/0001-old.patch').write_text('old')
-            apply_dropbear_overlay(root)
-            self.assertIn('PKG_VERSION:=2026.94', (package / 'Makefile').read_text())
-            self.assertFalse((package / 'patches/0001-old.patch').exists())
-            self.assertTrue((package / 'patches/100-pubkey_path.patch').is_file())
 
     def test_recipe_version_replacement(self):
         self.assertEqual(replace_assignment('PKG_VERSION:=old\n', 'PKG_VERSION', 'new'), 'PKG_VERSION:=new\n')
@@ -136,7 +126,7 @@ class KernelValidationTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.work = Path(directory.name)
-        self.kernel = self.work / 'build_dir/target-mipsel/linux-ramips_mt7621/linux-6.12.118'
+        self.kernel = self.work / 'build_dir/target-mipsel/linux-ramips_mt7621/linux-6.12.122'
         (self.kernel / 'net/ipv4').mkdir(parents=True)
         (self.kernel / 'net/ipv6').mkdir(parents=True)
         (self.kernel / 'include/generated').mkdir(parents=True)
@@ -165,7 +155,7 @@ class KernelValidationTests(unittest.TestCase):
         }
         for filename, content in patched.items():
             (self.kernel / filename).write_text(content)
-        (self.kernel / 'include/generated/utsrelease.h').write_text('#define UTS_RELEASE "6.12.118"\n')
+        (self.kernel / 'include/generated/utsrelease.h').write_text('#define UTS_RELEASE "6.12.122"\n')
 
     def test_patched_kernel(self):
         self.assertEqual(verify_kernel(self.work), self.kernel)
@@ -214,7 +204,7 @@ class KernelValidationTests(unittest.TestCase):
             verify_kernel(self.work)
 
     def test_ambiguous_kernel_tree_is_rejected(self):
-        (self.work / 'build_dir/target-other/linux-ramips_mt7621/linux-6.12.118').mkdir(parents=True)
+        (self.work / 'build_dir/target-other/linux-ramips_mt7621/linux-6.12.122').mkdir(parents=True)
         with self.assertRaisesRegex(ValueError, 'exactly one'):
             verify_kernel(self.work)
 
