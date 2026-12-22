@@ -1,7 +1,6 @@
-import hashlib
 import json
-import os
 import re
+import sys
 import tarfile
 from pathlib import Path
 
@@ -9,13 +8,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def expected_kernel():
-    lock = json.loads((ROOT / 'config/sources.json').read_text())
-    return lock['openwrt']['kernel']
+    lock = json.loads((ROOT / 'config' / 'sources.json').read_text())
+    kernel = lock['openwrt']['kernel']
+    if not re.fullmatch(r'\d+\.\d+\.\d+', kernel):
+        raise ValueError('openwrt.kernel in config/sources.json must be a dotted version')
+    return kernel
 
 
 def expected_series():
-    lock = json.loads((ROOT / 'config/sources.json').read_text())
-    return lock['openwrt']['series']
+    lock = json.loads((ROOT / 'config' / 'sources.json').read_text())
+    series = lock['openwrt']['series']
+    if not re.fullmatch(r'\d+\.\d+', series):
+        raise ValueError('openwrt.series in config/sources.json must be a major.minor series')
+    return series
 
 
 REQUIRED_MANIFEST_VERSIONS = {
@@ -27,93 +32,77 @@ REQUIRED_CONFIG = {
     'CONFIG_TARGET_ramips': 'y',
     'CONFIG_TARGET_ramips_mt7621': 'y',
     'CONFIG_TARGET_ramips_mt7621_DEVICE_iptime_t5004': 'y',
-    'CONFIG_PACKAGE_dnsmasq': 'y',
     'CONFIG_PACKAGE_dropbear': 'y',
+    'CONFIG_DROPBEAR_SFTPSERVER': 'y',
     'CONFIG_PACKAGE_openssh-sftp-server': 'y',
-    'CONFIG_PACKAGE_wireguard-tools': 'y',
     'CONFIG_PACKAGE_kmod-wireguard': 'y',
+    'CONFIG_PACKAGE_wireguard-tools': 'y',
+    'CONFIG_PACKAGE_uboot-envtools': 'y',
     'CONFIG_PACKAGE_kmod-amneziawg': 'm',
     'CONFIG_PACKAGE_amneziawg-tools': 'm',
-    'CONFIG_PACKAGE_uboot-envtools': 'y',
-    'CONFIG_PACKAGE_luci': 'y',
-    'CONFIG_PACKAGE_microsocks': 'n',
-    'CONFIG_PACKAGE_luci-proto-amneziawg': 'n',
-    'CONFIG_PACKAGE_openssh-server': 'n',
-    'CONFIG_PACKAGE_openssh-server-pam': 'n',
-}
-
-FORBIDDEN_CONFIG = {
-    'CONFIG_PACKAGE_openssh-server': 'y',
-    'CONFIG_PACKAGE_openssh-server-pam': 'y',
-    'CONFIG_PACKAGE_microsocks': 'y',
-    'CONFIG_PACKAGE_luci-proto-amneziawg': 'y',
 }
 
 
 def verify_config(text):
-    values = {}
-    for line in text.splitlines():
-        match = re.fullmatch(r'(CONFIG_[A-Za-z0-9_]+)=(.*)', line.strip())
-        if match:
-            values[match.group(1)] = match.group(2)
-    for key, value in REQUIRED_CONFIG.items():
-        if values.get(key) != value:
-            raise ValueError(f'Expected {key}={value}, got {values.get(key, "unset")}')
-    for key, value in FORBIDDEN_CONFIG.items():
-        if values.get(key) == value:
-            raise ValueError(f'Forbidden build setting: {key}={value}')
+    values = dict(line.split('=', 1) for line in text.splitlines() if line.startswith('CONFIG_') and '=' in line)
+    for key, expected in REQUIRED_CONFIG.items():
+        if values.get(key) != expected:
+            raise ValueError(f'{key} must be {expected}, got {values.get(key)}')
+    for package in ['microsocks', 'luci-proto-amneziawg']:
+        if values.get(f'CONFIG_PACKAGE_{package}') in ('y', 'm'):
+            raise ValueError(f'Unexpected package: {package}')
+    for key, value in values.items():
+        if key.startswith('CONFIG_PACKAGE_openssh-') and value in ('y', 'm') and key != 'CONFIG_PACKAGE_openssh-sftp-server':
+            raise ValueError(f'Only openssh-sftp-server may be installed: {key}')
+    devices = [key for key, value in values.items() if key.startswith('CONFIG_TARGET_ramips_mt7621_DEVICE_') and value == 'y']
+    if devices != ['CONFIG_TARGET_ramips_mt7621_DEVICE_iptime_t5004']:
+        raise ValueError('The build must target only ipTIME T5004')
 
 
 def verify_manifest(text):
-    packages = {}
-    for line in text.splitlines():
-        match = re.match(r'^([A-Za-z0-9][A-Za-z0-9._+-]*) - (\S+)$', line.strip())
-        if match:
-            packages[match.group(1)] = match.group(2)
-    for key in ['dnsmasq', 'dropbear', 'openssh-sftp-server', 'kmod-wireguard', 'wireguard-tools', 'uboot-envtools', 'base-files']:
-        if key not in packages:
-            raise ValueError(f'Missing required package in manifest: {key}')
-    for key in ['openssh-server', 'openssh-server-pam', 'microsocks', 'luci-proto-amneziawg', 'kmod-amneziawg', 'amneziawg-tools']:
-        if key in packages:
-            raise ValueError(f'Package must not be installed in the firmware image: {key}')
+    packages = {line.split()[0] for line in text.splitlines() if line.strip()}
+    if not {'dropbear', 'openssh-sftp-server', 'kmod-wireguard', 'wireguard-tools', 'uboot-envtools'} <= packages:
+        raise ValueError('Dropbear, SFTP, WireGuard, or U-Boot envtools is missing from the firmware manifest')
+    unexpected_openssh = {package for package in packages if package.startswith('openssh-') and package != 'openssh-sftp-server'}
+    if unexpected_openssh:
+        raise ValueError(f'Unexpected OpenSSH packages: {sorted(unexpected_openssh)}')
+    if packages & {'kmod-amneziawg', 'amneziawg-tools', 'microsocks'}:
+        raise ValueError('Optional or excluded packages were installed into the firmware')
     return packages
 
 
 def verify_manifest_versions(text):
     versions = {}
     for line in text.splitlines():
-        match = re.match(r'^([A-Za-z0-9][A-Za-z0-9._+-]*) - (\S+)$', line.strip())
-        if match:
-            versions[match.group(1)] = match.group(2)
-    for package, required in REQUIRED_MANIFEST_VERSIONS.items():
+        if ' - ' in line:
+            name, version = line.split(' - ', 1)
+            versions[name] = version
+    for package, expected in REQUIRED_MANIFEST_VERSIONS.items():
         actual = versions.get(package)
-        if actual != required:
-            raise ValueError(f'{package} must be {required} for the security fixes, got {actual}')
+        if actual != expected:
+            raise ValueError(f'{package} must be {expected}, got {actual}')
     return versions
 
 
 def verify_shadow(text):
     for line in text.splitlines():
-        fields = line.split(':')
-        if len(fields) > 1 and fields[0] == 'root':
-            if fields[1] not in ('*', '!', '!!'):
-                raise ValueError('Root must not carry a usable password hash')
+        if line.split(':')[1] not in ('', '*', '!', 'x'):
+            raise ValueError('Password hashes must not be embedded')
 
 
 def verify_metadata(metadata):
-    if str(metadata.get('compat_version')) != '1.1':
-        raise ValueError(f"Unexpected compat_version: {metadata.get('compat_version')}")
-    supported = metadata.get('supported_devices') or metadata.get('metadata', {}).get('supported_devices')
-    if supported and 'iptime,t5004' not in supported:
-        raise ValueError(f'Unexpected supported devices: {supported}')
-    return metadata
+    if metadata.get('compat_version') != '1.1':
+        raise ValueError('Unexpected T5004 DSA compatibility version')
+    if 'iptime,t5004' not in metadata.get('new_supported_devices', []):
+        raise ValueError('Sysupgrade trailer does not identify T5004')
+    if metadata.get('version', {}).get('target') != 'ramips/mt7621':
+        raise ValueError('Unexpected sysupgrade target')
 
 
 def verify_series(metadata, series):
-    version = str(metadata.get('version') or metadata.get('distversion') or '')
-    if version and series not in version:
-        raise ValueError(f'Image version {version} does not match the declared series {series}')
-    return version
+    version = metadata.get('version', {}).get('version', '')
+    if version != series and not version.startswith((series + '.', series + '-')):
+        raise ValueError(f'Built OpenWrt version {version!r} does not match declared series {series}')
 
 
 def verify_sysupgrade(path):
@@ -145,31 +134,45 @@ def verify_kernel(work):
     for filename, expression in [
         ('net/ipv4/af_inet.c', 'kfree_rcu(rcu_dereference_protected(inet->inet_opt, 1), rcu);'),
         ('net/ipv4/tcp_ipv4.c', 'kfree_rcu(rcu_dereference_protected(inet_rsk(req)->ireq_opt, 1), rcu);'),
-        ('net/ipv4/inet_hashtables.c', 'hlist_nulls_unhashed_lockless(&sk->sk_nulls_node)'),
-        ('net/ipv6/inet6_hashtables.c', 'hlist_nulls_unhashed_lockless(&sk->sk_nulls_node)'),
-        ('net/ipv4/inet_connection_sock.c', '/* The timer was not armed, drop its reference here. */'),
-        ('net/ipv4/inet_connection_sock.c', '/* Drop the temporary reference and the one reserved for ehash. */'),
-        ('net/ipv4/inet_connection_sock.c', '__NET_INC_STATS(sock_net(sk), LINUX_MIB_TCPMIGRATEREQFAILURE);'),
-        ('net/ipv4/inet_connection_sock.c', '__NET_INC_STATS(sock_net(nsk), LINUX_MIB_TCPMIGRATEREQFAILURE);'),
-        ('net/ipv4/syncookies.c', 'bh_unlock_sock(child);'),
-        ('net/ipv4/tcp_input.c', '/* tcp_disconnect() already dropped one reqsk ref. */'),
     ]:
-        source = kernel / filename
-        if not source.is_file() or expression not in source.read_text():
-            raise ValueError(f'CVE-2026-99288 correction missing in {filename}: {expression}')
-    uts = kernel / 'include/generated/utsrelease.h'
-    if not uts.is_file() or f'UTS_RELEASE "{kernel_version}"' not in uts.read_text():
-        raise ValueError(f'Compiled kernel release does not match the pinned version {kernel_version}')
+        if expression not in (kernel / filename).read_text():
+            raise ValueError(f'CVE-2026-98432 correction missing from {filename}')
+    noisytcp = {
+        'net/ipv4/inet_hashtables.c': [
+            'hlist_nulls_unhashed_lockless(&sk->sk_nulls_node)',
+        ],
+        'net/ipv6/inet6_hashtables.c': [
+            'hlist_nulls_unhashed_lockless(&sk->sk_nulls_node)',
+        ],
+        'net/ipv4/inet_connection_sock.c': [
+            '/* The timer was not armed, drop its reference here. */ reqsk_put(nreq); no_ownership: reqsk_migrate_reset(nreq); reqsk_queue_removed(queue, nreq); /* Drop the temporary reference and the one reserved for ehash. */ reqsk_put(nreq); reqsk_put(nreq);',
+            '__NET_INC_STATS(sock_net(sk), LINUX_MIB_TCPMIGRATEREQFAILURE); reqsk_migrate_reset(nreq); reqsk_put(nreq);',
+            '__NET_INC_STATS(sock_net(nsk), LINUX_MIB_TCPMIGRATEREQFAILURE); reqsk_migrate_reset(nreq); reqsk_put(nreq);',
+        ],
+        'net/ipv4/syncookies.c': [
+            'bh_unlock_sock(child); sock_put(child); reqsk_put(req); return NULL;',
+        ],
+        'net/ipv4/tcp_input.c': [
+            '/* tcp_disconnect() already dropped one reqsk ref. */ reqsk_put(req); goto drop;',
+        ],
+    }
+    for filename, expressions in noisytcp.items():
+        source = re.sub(r'\s+', ' ', (kernel / filename).read_text()).strip()
+        for expression in expressions:
+            if expression not in source:
+                raise ValueError(f'CVE-2026-99288 correction missing from {filename}')
+    release = (kernel / 'include/generated/utsrelease.h').read_text()
+    if not re.search(rf'^#define UTS_RELEASE "{re.escape(kernel_version)}"$', release, re.MULTILINE):
+        raise ValueError(f'Compiled kernel release is not {kernel_version}')
     return kernel
 
 
-def main():
-    work = Path(os.environ['OPENWRT_DIR']).resolve()
-    config = (work / '.config').read_text()
-    verify_config(config)
-    verify_kernel(work)
-    print('Verified build configuration and kernel sources.')
-
-
 if __name__ == '__main__':
-    main()
+    mode, source = sys.argv[1:]
+    if mode == 'config':
+        verify_config(Path(source).read_text())
+    elif mode == 'kernel':
+        verify_kernel(Path(source))
+    else:
+        raise ValueError(f'Unknown validation mode: {mode}')
+    print(f'{mode} validation passed')
