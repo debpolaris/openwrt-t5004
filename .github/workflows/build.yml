@@ -2,9 +2,18 @@ name: Build T5004 firmware
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'config/sources.json'
+      - 'config/t5004.config'
+      - 'config/dropbear/**'
+      - 'scripts/**'
 
 permissions:
   contents: write
+  issues: write
+  actions: read
 
 concurrency:
   group: t5004-build
@@ -168,3 +177,30 @@ jobs:
             ${{ env.OPENWRT_DIR }}/logs/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Report failure as an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          failed_step="$(gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs \
+            --jq '[.jobs[].steps[] | select(.conclusion == "failure") | .name] | join(", ")' 2>/dev/null || true)"
+          log=""
+          for candidate in logs/build-serial.log logs/build.log "${OPENWRT_DIR:-}/logs"/*.log logs/download.log logs/defconfig.log; do
+            if [ -f "$candidate" ]; then log="$candidate"; break; fi
+          done
+          body="$RUNNER_TEMP/failure-issue.md"
+          {
+            printf 'Build failed for commit `%s`.\n\n' "$GITHUB_SHA"
+            printf '- Run: %s/%s/actions/runs/%s (attempt %s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf '- Failed step: %s\n\n' "${failed_step:-unknown}"
+            if [ -n "$log" ]; then
+              printf '## Tail of `%s`\n\n```\n' "$log"
+              tail -n 80 "$log"
+              printf '\n```\n'
+            else
+              printf 'No build log file was produced; use the run link above.\n'
+            fi
+          } > "$body"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Build failed: ${GITHUB_SHA:0:12}" --body-file "$body"
