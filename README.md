@@ -17,16 +17,15 @@ ipTIME T5004 전용 커스텀 OpenWrt 빌드 레시피와 펌웨어 릴리스입
 
 ## 현재 릴리스
 
-**내려받을 수 있는 최신 릴리스**: [`v25.12-k6.12.118-1ae48a30b49e-e744153ea27f`](https://github.com/debpolaris/openwrt-t5004/releases/tag/v25.12-k6.12.118-1ae48a30b49e-e744153ea27f) (prerelease)
+**내려받을 수 있는 최신 릴리스**: [`v25.12-k6.12.122-9b2171e9c493-2df8a728d443`](https://github.com/debpolaris/openwrt-t5004/releases/tag/v25.12-k6.12.122-9b2171e9c493-2df8a728d443) (prerelease)
 
-- OpenWrt 25.12-SNAPSHOT, revision `custom-1ae48a30b49e`, target `ramips/mt7621`, device `iptime,t5004`
-- Linux 6.12.118, dnsmasq 2.93-r4, Dropbear 2026.94-r1(패키지 오버레이로 선행 적용) + `openssh-sftp-server`, WireGuard 포함, AWG 선택 모듈, 패키지 130개
-- dnsmasq CVE-2026-93006/93007/93008/93009/93011·CNVD-C-2026-590208 수정과 Dropbear 2026.92/93 보안 수정을 포함합니다.
-- **실기기 부팅·네트워크 테스트는 하지 않았습니다.** prerelease로 표시하는 이유입니다.
-- 이전 `v25.12-k6.12.118-081ea0bddbf0-5a443a406ad3` 릴리스는 dnsmasq/Dropbear 보안 패치가 없어 이 태그로 대체했습니다.
+- OpenWrt **25.12.7**, revision `custom-9b2171e9c493`, target `ramips/mt7621`, device `iptime,t5004`
+- Linux **6.12.122**, dnsmasq `2.93-r6`, Dropbear `2026.95-r2`. **패키지 오버레이 없이** 업스트림 핀만으로 얻은 버전입니다(`verification.json`의 `package_overlay_applied false`). 설치 패키지 130개, `openssh-sftp-server`와 WireGuard 포함, AWG는 선택 모듈
+- 커널 CVE-2026-98432·CVE-2026-99288(NoisyTCP) 수정을 빌드 시 소스 수준에서 검증했습니다. dnsmasq 쪽은 CVE-2026-93006/93007/93008/93009/93011·CNVD-C-2026-590208과 DNSSecurity 계열 CVE-2026-149676/4891/133730, Dropbear 쪽은 CVE-2026-146431입니다.
+- sysupgrade 이미지의 커널 멤버 3,445,723 bytes로 4 MiB 커널 파티션 대비 여유가 748,581 bytes(약 17.9%)입니다. 직전 6.12.118 이미지보다 7,301 bytes 늘었습니다.
+- **실기기 부팅·네트워크 테스트는 하지 않았습니다**(`runtime_tested false`). prerelease로 유지하는 이유입니다.
+- 이전 `v25.12-k6.12.118-1ae48a30b49e-e744153ea27f`는 구 핀(`1ae48a30b49e` = 25.12-SNAPSHOT, Linux 6.12.118)과 폐지 전 패키지 오버레이로 만든 산출물이므로 이 태그로 대체했습니다. 같은 구 핀에서 레시피 커밋만 달라진 `v25.12-k6.12.118-1ae48a30b49e-b705b232583b`은 중복 산출물입니다.
 - 알려진 제한: VLAN-aware bridge STP 사용 전 [OpenWrt issue 25457](https://github.com/openwrt/openwrt/issues/25457) 검토.
-
-**2026-12-22 보안 범프(재빌드 진행 중)**: `config/sources.json`의 `openwrt.commit`을 v25.12.7 태그 `9b2171e9c493`으로 올렸습니다. CI가 `v25.12-k6.12.122-9b2171e9c493-<레시피 커밋 12자>` 태그의 prerelease를 만듭니다. 이 빌드부터는 오버레이 없이 업스트림만 사용하며 dnsmasq `2.93-r6`과 Dropbear `2026.95-r2`(CVE-2026-146431)를 포함합니다. 빌드가 성공하면 Releases가 그 태그로 갱신되고, 아래 "검증 상태"·커널 크기 수치는 새 릴리스 기준으로 다시 측정됩니다.
 
 ## 설치
 
@@ -38,7 +37,7 @@ sysupgrade -n /tmp/openwrt-ramips-mt7621-iptime_t5004-squashfs-sysupgrade.bin
 - **원격 플래시 금지 사유**: 이미지에는 openssh-server가 없고 기본 dropbear는 자격증명이 없습니다. 접속이 끊기면 원격으로 복구할 수단이 없습니다. T5004에는 원격 콘솔이 없습니다.
 - 설정 유지 업그레이드를 하더라도 `/root/.ssh/authorized_keys`와 `/root`의 스크립트는 기본 보존 대상이 아닙니다. `/etc/sysupgrade.conf`에 보존 목록을 명시하십시오.
 - `*-initramfs-kernel.bin`은 플래시 없이 RAM으로 부팅해 테스트/복구할 때 씁니다.
-- 커널 파티션 여유: `v25.12-k6.12.118-…` 이미지에서 커널 멤버 3,438,422 bytes(약 3.28 MiB)로 T5004의 4 MiB 커널 파티션 이내임을 확인했습니다. 빌드마다 `scripts/verify.py`의 `verify_sysupgrade()`가 4 MiB 초과를 거부하므로, 범프 후 여유가 줄었으면 새 릴리스 값으로 판단합니다.
+- 커널 파티션 여유: 현재 릴리스 `v25.12-k6.12.122-…` 이미지에서 커널 멤버 3,445,723 bytes(약 3.29 MiB)로 T5004의 4 MiB 커널 파티션 이내임을 확인했습니다. 빌드마다 `scripts/verify.py`의 `verify_sysupgrade()`가 4 MiB 초과를 거부하므로, 범프 후 여유가 줄었으면 새 릴리스 값으로 판단합니다.
 
 ## 설치 후 구성
 
@@ -63,17 +62,29 @@ apk add --keys-dir /tmp/awg-keys \
 
 ## 검증 상태
 
-CI(`scripts/collect.py`, `scripts/verify.py`)와 독립 재검증으로 확인한 것 — 아래 실측값은 `v25.12-k6.12.118-1ae48a30b49e-e744153ea27f` 릴리스 기준이며, 재빌드된 릴리스마다 CI가 같은 검사를 다시 수행합니다:
+기준 릴리스는 `v25.12-k6.12.122-9b2171e9c493-2df8a728d443`(Actions run `51013391552`, attempt 1)이고, 아래 두 문단을 구분해 적습니다. 게이트를 통과시킨 검사의 출처는 `scripts/verify.py`와 `scripts/collect.py`이며 매 빌드마다 다시 수행됩니다.
 
-- `SHA256SUMS` 19개 항목 일치, `profiles.json` 해시와 실제 이미지 일치
-- 매니페스트의 `dnsmasq 2.93-r4`, `Dropbear 2026.94-r1` 버전 일치 (현재 `REQUIRED_MANIFEST_VERSIONS`는 업스트림 값 `dnsmasq 2.93-r6`, `dropbear 2026.95-r2`)
-- sysupgrade `CONTROL`/uImage/SquashFS 구조, 커널 파티션 크기 적합
-- 메타데이터 `compat_version 1.1`, 지원 기기 `iptime,t5004`
-- 매니페스트에 Dropbear·`openssh-sftp-server`·WireGuard·`uboot-envtools` 존재, OpenSSH 서버·AWG·microsocks 부재
-- 커널 소스의 CVE-2026-98432·CVE-2026-99288 수정 존재, 컴파일된 `UTS_RELEASE` = 6.12.118 (핀은 6.12.122)
-- 기존 설정·패키지 누락 없음, 이미지에 자격증명/개인키 없음, 선택 패키지 설치 시뮬레이션 통과
+**CI가 게이트한 것** — 위 run의 빌드·검증 스텝이 전부 success였고, 아래 검사들은 실패하면 예외로 빌드가 멈추는 구조입니다:
 
-확인하지 않은 것: 실기기 부팅, 무선/유선 네트워크 동작, WireGuard 실터널, 장기 안정성.
+- `profiles.json`의 `sha256`과 실제 이미지 해시 일치, sysupgrade 이미지 1개만 존재, 이미지 경로·기기명 검증
+- sysupgrade 구조(`CONTROL`/uImage/SquashFS)와 커널 멤버 4 MiB 이내 검증
+- `fwtool` 메타데이터의 `compat_version 1.1`, 지원 기기 `iptime,t5004`, target 일치와 시리즈(`25.12`) 일치
+- 매니페스트 강제 버전: `dnsmasq 2.93-r6`, `dropbear 2026.95-r2`, `kernel 6.12.122~cad6721f161c4354b717bb92871f5b7d-r1`, `uhttpd 2026.11.05~93b05e0b-r3`, `busybox 1.37.0-r8`, `procd 2026.03.13~58eb263d-r2`
+- 매니페스트 존재·부재: `uboot-envtools`·`openssh-sftp-server`·`kmod-wireguard` 존재, OpenSSH 서버·AWG·`microsocks` 부재
+- 커널 소스에서 CVE-2026-98432·CVE-2026-99288 수정 패턴 확인, 컴파일된 `UTS_RELEASE` = 6.12.122
+- 루트파일스터리에서 dropbear·ssh 호스트키, `root/.ssh`, `authorized_keys`, `PRIVATE KEY-----` 문자열, sshd 아티팩트 부재 / `etc/apk/keys` 공개키 존재
+- 실제 이미지 페이로드: `usr/bin/wg`·`wireguard.ko`·`usr/sbin/dropbear`·sftp 서버와 호환 심볼릭 링크 존재, AWG는 미설치
+- 선택 패키지 설치 시뮬레이션(`apk add --simulate`, `optional_install_simulation_passed true`)과 대응 소스 아카이브(`linux-6.12.122`, AWG) 존재
+
+**이번 검토에서 릴리스 자산에서 직접 실측한 것**:
+
+- 자산 20개, `SHA256SUMS` 19행
+- `verification.json`: `openwrt_series 25.12`, `openwrt_version 25.12.7`, `kernel 6.12.122`, `package_overlay_applied false`, `installed_package_count 130`, `runtime_tested false`, `kernel_cves_verified` = CVE-2026-98432·CVE-2026-99288
+- 크기: sysupgrade 6,728,223 bytes, initramfs 6,585,571 bytes, 커널 멤버 3,445,723 bytes, `matching-packages.tar.zst` 4,216,647 bytes, `corresponding-source.tar.zst` 561,657,189 bytes
+- 릴리스 노트의 버전·CVE·패키지 수·오버레이 문구가 `verification.json` 값과 일치(커넥터 제약 섹션의 파생 노트 동작 확인)
+- 레시피 단위 테스트 33개 통과(`python3 -m unittest discover -s scripts -p 'test_*.py'`)
+
+**확인하지 않은 것**: 실기기 부팅, 무선·유선 네트워크 동작, WireGuard 실터널, 장기 안정성. `SHA256SUMS`는 행 수와 자산 파일명 구성만 맞봤을 뿐 **해시를 다시 계산해 대조하지 않았습니다** — 내려받는 사람이 `sha256sum -c --ignore-missing SHA256SUMS`로 확인하십시오. 실패한 run `51007917231`의 로그는 커넥터에 Actions 로그 권한이 없어 확인하지 못했습니다(해당 태그의 릴리스는 만들어지지 않았습니다).
 
 ## 커널 보안 업데이트
 
